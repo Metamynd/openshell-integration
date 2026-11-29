@@ -13,19 +13,17 @@ import { loadMiddlewareProto } from '../src/proto.mjs';
 import { openRegistry, parseRegistry, writeRegistry } from '../src/registry.mjs';
 import { validateRoutes } from '../src/routes.mjs';
 import { startMiddlewareServer } from '../src/server.mjs';
+import { requestHook, responseHook } from './hooks.mjs';
 
 const SB = '159bd5a3-4814-4e8b-8ecf-8aca1681b7db';
 const NO_PRINCIPAL = '259bd5a3-4814-4e8b-8ecf-8aca1681b7db';
 const HOST = 'crm.internal';
-const WHOLE = 'HTTP_RESPONSE_BODY_MODE_WHOLE_BODY_BYTES';
-const HEADERS_ONLY = 'HTTP_RESPONSE_BODY_MODE_HEADERS_ONLY';
 const ACCESS = { tenant: ['/items/*/tenantId'], user: ['/items/*/owner'], principal: 'binding' };
 
 const binding = (/** @type {string} */ sandboxId, /** @type {any} */ extra = {}) => ({ sandboxId, sandboxName: 'agent-a', agentKey: 'A',
   agentDid: 'did:hedera:testnet:zA_0.0.1', signerSocket: 'x.sock', generation: 1, status: 'active', createdAt: '2026-10-29T00:00:00Z', revokedAt: null, ...extra });
 
-/** @type {any} */ let requestClient;
-/** @type {any} */ let responseClient;
+/** @type {any} */ let hooks;
 /** @type {grpc.Server} */ let server;
 /** @type {any[]} */ const journal = [];
 
@@ -44,14 +42,12 @@ before(async () => {
     handlers: createAdapterHandlers({ verifyToken: null, audience: '', maxPayloadBytes: 65536, routeSets, registry, journal: journalSink, gate: null, responseBinding: true }),
     responseHandlers: createResponseHandlers({ verifyToken: null, journal: journalSink, routeSets, registry }) });
   server = started.server;
-  const { SupervisorMiddleware, HttpResponsePreReturn } = loadMiddlewareProto();
-  requestClient = new SupervisorMiddleware(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
-  responseClient = new HttpResponsePreReturn(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
+  const { HttpHooks } = loadMiddlewareProto();
+  hooks = new HttpHooks(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
 });
 
 after(() => {
-  requestClient.close();
-  responseClient.close();
+  hooks.close();
   server.forceShutdown();
 });
 
@@ -60,40 +56,33 @@ const target = (/** @type {string} */ path, method = 'GET') => ({ scheme: 'https
 
 /** @param {string} sandboxId @param {string} path @returns {Promise<any>} */
 function evaluateRequest(sandboxId, path) {
-  const req = { phase: 'SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS', context: { request_id: 'req-1', sandbox_id: sandboxId }, config,
-    target: target(path), headers: [], body: Buffer.alloc(0), middleware_name: 'metamynd' };
-  return new Promise((resolve, reject) => requestClient.EvaluateHttpRequest(req, new grpc.Metadata(), (/** @type {any} */ e, /** @type {any} */ r) => (e ? reject(e) : resolve(r))));
+  return requestHook(hooks, { context: { request_id: 'req-1', sandbox_id: sandboxId }, config, target: target(path), headers: [] });
 }
 
 /**
- * One response stream: the preflight, then (when the stage asked to inspect) the body as one final unit.
- * @param {{ sandboxId?: string, path?: string, method?: string, status?: number, modes?: string[], body?: unknown }} o
+ * One response stream, summarised: `inspect` (the stage asked for the whole body), `skip` (continued without it),
+ * `pass_through` (the body was released), `block_delivery` and its `reason_code`.
+ * @param {any} r
+ */
+const summary = (r) => r && ({ inspect: Boolean(r.preflight_result?.inspect), skip: Boolean(r.preflight_result?.continue_without_body),
+  pass_through: Boolean(r.whole_body_result?.unchanged), block_delivery: Boolean(r.block_delivery), reason_code: r.block_delivery?.diagnostics?.reason_code });
+
+/**
+ * @param {{ sandboxId?: string, path?: string, method?: string, status?: number, whole?: boolean, unavailable?: string, body?: unknown }} o
+ *   whole: WHOLE_BODY offered (default); otherwise no body mode, for the `unavailable` reason (default ENCODED)
  * @returns {Promise<{ preflight: any, body: any }>}
  */
-async function respond({ sandboxId = SB, path = '/records', method = 'GET', status = 200, modes = [HEADERS_ONLY, WHOLE], body }) {
-  const stream = responseClient.Evaluate();
-  stream.on('error', () => {});
-  /** @type {any[]} */ const results = [];
-  /** @type {((v?: unknown) => void)[]} */ const waiters = [];
-  stream.on('data', (/** @type {any} */ r) => { results.push(r); waiters.shift()?.(); });
-  const next = () => new Promise((resolve) => { if (results.length) resolve(undefined); else waiters.push(resolve); }).then(() => results.shift());
-  stream.write({ preflight: { context: { request_id: 'req-1', sandbox_id: sandboxId }, target: target(path, method), status_code: status, middleware_name: 'metamynd', config, permitted_body_modes: modes } });
-  const preflight = (await next()).preflight_result;
-  let bodyResult = null;
-  if (preflight.inspect) {
-    const bytes = typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(body));
-    stream.write({ body: { sequence: '1', data: bytes, end_of_stream: true } });
-    bodyResult = (await next()).body_result;
-  }
-  stream.end();
-  return { preflight, body: bodyResult };
+async function respond({ sandboxId = SB, path = '/records', method = 'GET', status = 200, whole = true, unavailable = 'ENCODED', body }) {
+  const bytes = body === undefined ? Buffer.alloc(0) : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(body));
+  const r = await responseHook(hooks, { context: { request_id: 'req-1', sandbox_id: sandboxId }, config, target: target(path, method), status,
+    ...(whole ? {} : { permitted: [], unavailable: [{ mode: 'HTTP_BODY_MODE_WHOLE_BODY', reason: `HTTP_BODY_UNAVAILABLE_REASON_${unavailable}` }] }), body: bytes });
+  return { preflight: summary(r.preflight), body: summary(r.body) };
 }
 
 test('an answer whose records all belong to the bound principal is delivered', async () => {
   const r = await respond({ body: { items: [{ tenantId: 'acme', owner: 'alice' }, { tenantId: 'acme', owner: 'alice' }] } });
-  assert.equal(r.preflight.inspect?.body_mode, WHOLE);
+  assert.ok(r.preflight.inspect);
   assert.ok(r.body.pass_through);
-  assert.equal(r.body.sequence, '1');
   assert.equal(journal.at(-1).access, 'released');
 });
 
@@ -111,7 +100,7 @@ test('what cannot be checked is withheld: a missing field, a body that is not JS
   assert.equal((await respond({ body: { items: [{ owner: 'alice' }] } })).body.reason_code, 'metamynd_access_context_uncheckable');
   assert.equal((await respond({ body: '<html>' })).body.reason_code, 'metamynd_access_context_uncheckable');
   assert.equal((await respond({ body: '{"items":[{"tenantId":"globex","tenantId":"acme","owner":"alice"}]}' })).body.reason_code, 'metamynd_access_context_uncheckable');
-  const encoded = await respond({ modes: [HEADERS_ONLY] });
+  const encoded = await respond({ whole: false });
   assert.ok(encoded.preflight.block_delivery);
   assert.equal(encoded.preflight.reason_code, 'metamynd_access_context_uncheckable');
 });
@@ -119,8 +108,8 @@ test('what cannot be checked is withheld: a missing field, a body that is not JS
 test('no records, an empty body, a bodyless status and an error status pass', async () => {
   assert.ok((await respond({ body: { items: [] } })).body.pass_through);
   assert.ok((await respond({ body: '' })).body.pass_through);
-  assert.ok((await respond({ status: 204, modes: [HEADERS_ONLY] })).preflight.skip);
-  assert.ok((await respond({ status: 404, modes: [HEADERS_ONLY, WHOLE] })).preflight.skip);
+  assert.ok((await respond({ status: 204, whole: false, unavailable: 'BODYLESS' })).preflight.skip);
+  assert.ok((await respond({ status: 404 })).preflight.skip);
 });
 
 test('a route without access is skipped as before; a fixed principal works without a binding principal', async () => {
@@ -155,4 +144,23 @@ test('the principal comes from the route or the binding, never the request', () 
   assert.equal(accessPrincipal({ user: ['/u'], principal: 'binding' }, { accessPrincipal: { tenantId: 'acme' } }), null);
   assert.equal(accessPrincipal({ tenant: ['/t'], principal: 'binding' }, null), null);
   assert.equal(checkAccessBody(Buffer.from([0xff]), { tenant: ['/t'], principal: 'binding' }, { tenantId: 'a' })?.detail, 'the answer is not UTF-8');
+});
+
+test('an answer larger than the selected limit, or a stream closed before the body, is withheld', async () => {
+  const big = await responseHook(hooks, { context: { request_id: 'req-1', sandbox_id: SB }, config, target: target('/records'), maxWholeBody: 16,
+    body: Buffer.from(JSON.stringify({ items: [{ tenantId: 'acme', owner: 'alice' }] })) });
+  assert.equal(big.preflight.preflight_result.inspect.whole_body.max_body_bytes, '16');
+  assert.equal(big.body.block_delivery.diagnostics.reason_code, 'metamynd_access_context_uncheckable');
+
+  const stream = hooks.EvaluateHttpResponseHook(new grpc.Metadata());
+  /** @type {any[]} */ const seen = [];
+  const done = new Promise((resolve) => { stream.on('data', (/** @type {any} */ r) => seen.push(r)); stream.on('status', resolve); stream.on('error', resolve); });
+  stream.write({ preflight: { response: { target: target('/records'), status_code: 200, headers: [], request_headers: [] }, context: { request_id: 'req-2', sandbox_id: SB },
+    middleware_name: 'metamynd', config, permitted_body_modes: ['HTTP_BODY_MODE_WHOLE_BODY'], unavailable_body_modes: [], limits: { max_chunk_bytes: '65536', max_whole_body_bytes: '65536' } } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  stream.end();
+  await done;
+  assert.ok(seen[0]?.preflight_result?.inspect);
+  assert.equal(seen[1]?.block_delivery?.diagnostics?.reason_code, 'metamynd_access_context_uncheckable');
+  assert.equal(journal.at(-1).access, 'withheld');
 });

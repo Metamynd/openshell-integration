@@ -13,6 +13,7 @@ import { loadMiddlewareProto } from '../src/proto.mjs';
 import { openRegistry, writeRegistry } from '../src/registry.mjs';
 import { validateRoutes } from '../src/routes.mjs';
 import { startMiddlewareServer } from '../src/server.mjs';
+import { requestHook } from './hooks.mjs';
 
 const SB = '359bd5a3-4814-4e8b-8ecf-8aca1681b7db';
 const HOST = 'mail.internal';
@@ -38,8 +39,8 @@ before(async () => {
     handlers: createAdapterHandlers({ verifyToken: null, audience: '', maxPayloadBytes: 65536, routeSets, registry: openRegistry(registryPath, { minReloadMs: 0 }),
       journal: { append: (/** @type {any} */ e) => journal.push(e) }, gate }) });
   server = started.server;
-  const { SupervisorMiddleware } = loadMiddlewareProto();
-  client = new SupervisorMiddleware(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
+  const { HttpHooks } = loadMiddlewareProto();
+  client = new HttpHooks(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
 });
 
 after(() => {
@@ -52,7 +53,7 @@ function send({ path = '/send', method = 'POST', query = '', body, extraHeaders 
   const bytes = body === undefined ? Buffer.alloc(0) : typeof body === 'string' || Buffer.isBuffer(body) ? Buffer.from(/** @type {any} */ (body)) : Buffer.from(JSON.stringify(body));
   const req = { phase: 'SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS', context: { request_id: 'req-1', sandbox_id: SB }, config: { fields: { routes: { stringValue: 'mail' } } },
     target: { scheme: 'https', host: HOST, port: 443, method, path, query }, headers: [...(typeof body === 'object' && !Buffer.isBuffer(body) ? [{ name: 'content-type', value: 'application/json' }] : []), ...extraHeaders], body: bytes, middleware_name: 'metamynd' };
-  return new Promise((resolve, reject) => client.EvaluateHttpRequest(req, new grpc.Metadata(), (/** @type {any} */ e, /** @type {any} */ r) => (e ? reject(e) : resolve(r))));
+  return requestHook(client, req);
 }
 
 test('clean text goes on to MetaMynd and is allowed', async () => {

@@ -1,5 +1,6 @@
 // gRPC server for OpenShell supervisor middleware handlers (TLS in deployment; plaintext in tests).
-// OpenShell reaches both services on the same endpoint over one channel.
+// OpenShell reaches SupervisorMiddleware (Describe, ValidateConfig) and HttpHooks (the request and response hooks) on the
+// same endpoint over one channel. The legacy EvaluateHttpRequest and HttpResponsePreReturn RPCs are not served.
 import grpc from '@grpc/grpc-js';
 import { loadMiddlewareProto } from './proto.mjs';
 
@@ -7,16 +8,21 @@ import { loadMiddlewareProto } from './proto.mjs';
  * @param {object} opts
  * @param {string} opts.bind host:port
  * @param {{ certPem: Buffer, keyPem: Buffer } | null} opts.tls
- * @param {object} opts.handlers SupervisorMiddleware handlers (unimplemented RPCs answer UNIMPLEMENTED)
- * @param {object} [opts.responseHandlers] HttpResponsePreReturn handlers
+ * @param {Record<string, unknown>} opts.handlers SupervisorMiddleware handlers plus EvaluateHttpRequestHook (unimplemented RPCs answer UNIMPLEMENTED)
+ * @param {Record<string, unknown>} [opts.responseHandlers] EvaluateHttpResponseHook
  * @returns {Promise<{ server: grpc.Server, port: number }>}
  */
 export function startMiddlewareServer({ bind, tls, handlers, responseHandlers }) {
-  const { SupervisorMiddleware, HttpResponsePreReturn } = loadMiddlewareProto();
+  const { SupervisorMiddleware, HttpHooks } = loadMiddlewareProto();
   // OpenShell sends bodies up to 4 MiB plus headers and context.
   const server = new grpc.Server({ 'grpc.max_receive_message_length': 5 * 1024 * 1024, 'grpc.max_send_message_length': 5 * 1024 * 1024 });
-  server.addService(SupervisorMiddleware.service, /** @type {any} */ (handlers));
-  if (responseHandlers) server.addService(HttpResponsePreReturn.service, /** @type {any} */ (responseHandlers));
+  const { Describe, ValidateConfig, EvaluateHttpRequestHook } = /** @type {any} */ (handlers);
+  server.addService(SupervisorMiddleware.service, /** @type {any} */ ({ ...(Describe ? { Describe } : {}), ...(ValidateConfig ? { ValidateConfig } : {}) }));
+  const hooks = {
+    ...(EvaluateHttpRequestHook ? { EvaluateHttpRequestHook } : {}),
+    ...(responseHandlers?.EvaluateHttpResponseHook ? { EvaluateHttpResponseHook: responseHandlers.EvaluateHttpResponseHook } : {}),
+  };
+  if (Object.keys(hooks).length) server.addService(HttpHooks.service, /** @type {any} */ (hooks));
   const creds = tls
     ? grpc.ServerCredentials.createSsl(null, [{ private_key: tls.keyPem, cert_chain: tls.certPem }], false)
     : grpc.ServerCredentials.createInsecure();

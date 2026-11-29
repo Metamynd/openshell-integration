@@ -271,7 +271,8 @@ MetaMynd decisions appear as `metamynd_<code>`, for example `metamynd_sop_spend_
 | `metamynd_route_not_allowed` | No route matched |
 | `metamynd_binding_unknown` | The sandbox is not bound, or its binding was revoked |
 | `metamynd_caller_unauthenticated` | Invalid gateway token, or a sandbox mismatch |
-| `metamynd_request_rejected` | Encoding, size, parse or field violation |
+| `metamynd_request_rejected` | Encoding, size, parse or field violation, or a header changed after the head was checked |
+| `metamynd_body_uninspectable` | The route needs the body, but OpenShell could not offer it whole (encoded, or over the limit) |
 | `metamynd_signer_unavailable` | The agent's signer could not sign |
 | `metamynd_unavailable` | MetaMynd timed out, failed or returned no verdict |
 | `metamynd_internal_error` | Unexpected adapter error |

@@ -2,7 +2,11 @@
 // gateway's PeerMetadata and build the MiddlewareManifest (design §3.1 `describe`).
 
 export const CONTRACT_CAPABILITY = 'openshell.supervisor-middleware.contract';
+// Selects the HttpHooks RPCs for every HTTP binding. Required in the manifest: without it the gateway would keep sending
+// traffic through the legacy EvaluateHttpRequest / HttpResponsePreReturn hooks, which OpenShell removes in 0.2.0.
+export const HTTP_HOOKS_CAPABILITY = 'openshell.supervisor-middleware.http-hooks';
 export const PROTOCOL_MAJOR = 1;
+const UNDERSTOOD = new Set([CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY]);
 
 /**
  * @param {any} gateway PeerMetadata from MiddlewareDescribeRequest
@@ -11,8 +15,10 @@ export const PROTOCOL_MAJOR = 1;
 export function checkGatewayMetadata(gateway) {
   const major = gateway?.protocol_version?.major;
   if (major !== PROTOCOL_MAJOR) return `unsupported protocol major ${major}`;
-  const unmet = (gateway?.required_capabilities ?? []).filter((/** @type {string} */ c) => c !== CONTRACT_CAPABILITY);
-  return unmet.length ? `unsupported required capabilities: ${unmet.join(', ')}` : null;
+  const unmet = (gateway?.required_capabilities ?? []).filter((/** @type {string} */ c) => !UNDERSTOOD.has(c));
+  if (unmet.length) return `unsupported required capabilities: ${unmet.join(', ')}`;
+  if (!(gateway?.supported_capabilities ?? []).includes(HTTP_HOOKS_CAPABILITY)) return `the peer does not support ${HTTP_HOOKS_CAPABILITY}`;
+  return null;
 }
 
 /**
@@ -44,8 +50,8 @@ export function buildManifest({ name, version, expectedAudience, maxPayloadBytes
       protocol_version: { major: PROTOCOL_MAJOR, minor: 0 },
       implementation_name: 'metamynd/openshell-adapter',
       implementation_version: version,
-      supported_capabilities: [CONTRACT_CAPABILITY],
-      required_capabilities: [CONTRACT_CAPABILITY],
+      supported_capabilities: [CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY],
+      required_capabilities: [CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY],
     },
   };
 }

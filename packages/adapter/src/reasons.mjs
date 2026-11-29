@@ -15,6 +15,7 @@ export const REASON = Object.freeze({
   ACCESS_CONTEXT_UNCHECKABLE: 'metamynd_access_context_uncheckable',
   OUTPUT_FORBIDDEN_WORD: 'metamynd_output_forbidden_word',
   OUTPUT_UNCHECKABLE: 'metamynd_output_uncheckable',
+  BODY_UNINSPECTABLE: 'metamynd_body_uninspectable',
   INTERNAL: 'metamynd_internal_error',
 });
 
