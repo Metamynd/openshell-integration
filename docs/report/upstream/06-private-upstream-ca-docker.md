@@ -2,6 +2,8 @@
 
 *Draft for NVIDIA/OpenShell. Not filed.*
 
+> **Resolved upstream in OpenShell v0.1.10.** The gateway setting `[openshell.supervisor.network] additional_ca_bundle` adds a private CA to destination TLS trust for every driver, Docker included. The POC uses it since that upgrade and no longer builds `local/openshell-supervisor:0.1.2-pca`. Note that the workload trusts the CA too, not only the supervisor. The draft below is kept as written against v0.1.2.
+
 **User story.** As an operator protecting an internal HTTPS API signed by a private CA, I want the supervisor to verify that upstream without rebuilding the supervisor image.
 
 **Problem statement.** The supervisor reads upstream roots from its own image (`/etc/ssl/certs/ca-certificates.crt`, plus bundled webpki roots). `proxy_ca_bundle` exists for the Podman, Kubernetes and VM drivers, but only together with `https_proxy`, and not at all in the Docker driver's config. `SSL_CERT_FILE` has no effect on this path.

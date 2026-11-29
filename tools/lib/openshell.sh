@@ -5,8 +5,6 @@
 
 GATEWAY_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/openshell/gateway.toml"
 OPENSHELL_JWT_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/openshell/tls/jwt"
-PCA_IMAGE="local/openshell-supervisor:0.1.2-pca"
-PCA_BASE="ghcr.io/nvidia/openshell/supervisor:0.1.2"
 SMOKE_IMAGE="mm-poc-smoke:0.1"
 # First line of every gateway.toml these scripts write; tools/poc-reset.sh removes only a file that carries it
 # (or the older, unmarked POC registration).
@@ -21,22 +19,32 @@ wait_gateway() {
   return 1
 }
 
-# write_gateway_cfg: registers the MetaMynd adapter and points the Docker driver at the
-# supervisor image that trusts the POC CA. Refuses to touch a gateway.toml it did not create.
+# check_ca_bundle <path>: OpenShell reads [openshell.supervisor.network] additional_ca_bundle once at
+# startup and refuses anything but a regular, certificate-only PEM file (no symlink, no private key).
+check_ca_bundle() {
+  local f="$1"
+  if [[ -L "$f" || ! -f "$f" ]]; then echo "FAIL  $f must be a regular file (not a symlink)"; return 1; fi
+  if ! grep -q -- '-----BEGIN CERTIFICATE-----' "$f"; then echo "FAIL  $f holds no PEM certificate"; return 1; fi
+  if grep -q -- 'PRIVATE KEY-----' "$f"; then echo "FAIL  $f must not contain a private key"; return 1; fi
+}
+
+# write_gateway_cfg: registers the MetaMynd adapter and adds the POC CA to the supervisor's
+# destination trust. Refuses to touch a gateway.toml it did not create.
 write_gateway_cfg() {
   if [[ -e "$GATEWAY_CFG" ]]; then
     echo "FAIL  $GATEWAY_CFG already exists; these scripts only manage a gateway.toml they create."
     echo "      If an earlier POC run was interrupted, run: bash tools/poc-reset.sh"
     return 1
   fi
+  check_ca_bundle "$PWD/state/certs/ca.pem" || return 1
   mkdir -p "$(dirname "$GATEWAY_CFG")"
   cat > "$GATEWAY_CFG" <<EOF
 $GATEWAY_CFG_MARKER
 [openshell]
 version = 2
 
-[openshell.drivers.docker]
-supervisor_image = "$PCA_IMAGE"
+[openshell.supervisor.network]
+additional_ca_bundle = "$PWD/state/certs/ca.pem"
 
 [[openshell.supervisor.middleware]]
 name = "metamynd"
@@ -63,21 +71,10 @@ restore_gateway_cfg() {
   if wait_gateway; then echo "== gateway restored to its default config"; else echo "WARN  gateway did not reconnect; check: journalctl --user -u openshell-gateway -n 50"; fi
 }
 
-# ensure_images: the curl sandbox image and the supervisor image trusting the POC CA.
+# ensure_images: the curl sandbox image. The stock supervisor trusts the POC CA through
+# additional_ca_bundle (see write_gateway_cfg), so no derived supervisor image is built.
 ensure_images() {
   docker build -q -t "$SMOKE_IMAGE" deploy/images/smoke >/dev/null || { echo "FAIL  docker build $SMOKE_IMAGE"; return 1; }
-  if docker image inspect "$PCA_IMAGE" >/dev/null 2>&1 && [[ state/supervisor-pca/ca-bundle.crt -nt state/certs/ca.pem ]] \
-    && [[ $(stat -c %a state/supervisor-pca/ca-bundle.crt) == 644 ]]; then return 0; fi
-  mkdir -p state/supervisor-pca
-  docker image inspect "$PCA_BASE" >/dev/null 2>&1 || docker pull -q "$PCA_BASE" >/dev/null || { echo "FAIL  pull $PCA_BASE"; return 1; }
-  local cid
-  cid=$(docker create "$PCA_BASE") || return 1
-  docker cp "$cid:/etc/ssl/certs/ca-certificates.crt" state/supervisor-pca/stock-bundle.crt >/dev/null
-  docker rm "$cid" >/dev/null
-  cat state/supervisor-pca/stock-bundle.crt state/certs/ca.pem > state/supervisor-pca/ca-bundle.crt
-  chmod 644 state/supervisor-pca/ca-bundle.crt   # the supervisor runs as nobody; see the Dockerfile
-  cp deploy/images/supervisor-pca/Dockerfile state/supervisor-pca/Dockerfile
-  docker build -q --build-arg "BASE=$PCA_BASE" -t "$PCA_IMAGE" state/supervisor-pca >/dev/null || { echo "FAIL  docker build $PCA_IMAGE"; return 1; }
 }
 
 # sandbox_id <name>: the gateway-generated UUID for a sandbox (the adapter binds by it, never by name)

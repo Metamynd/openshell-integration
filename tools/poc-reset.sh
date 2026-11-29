@@ -4,7 +4,7 @@
 #   - sandboxes named m0-… to m5-… or demo-agent-…, and their adapter bindings;
 #   - the providers poc-purchasing and m0-purchasing, then their profiles (…-gw);
 #   - ~/.config/openshell/gateway.toml, only if the POC scripts wrote it (marker line, or the POC's
-#     metamynd registration and supervisor image); any other gateway.toml is left alone;
+#     metamynd registration and the v0.1.2 derived supervisor image); any other gateway.toml is left alone;
 #   - the adapter, watcher and stub processes, and the POC stack (signers, mock API, purchasing gateway).
 # Usage: bash tools/poc-reset.sh [--dry-run]
 # Refuses to run while a POC script is still running.
@@ -72,7 +72,7 @@ if (( dry )); then say "would: bash tools/poc-stack.sh down"; else bash tools/po
 echo "== gateway.toml"
 if [[ ! -e "$GATEWAY_CFG" ]]; then say "ok    none (gateway on its defaults)"
 elif grep -qF "$GATEWAY_CFG_MARKER" "$GATEWAY_CFG" \
-  || { grep -q '^name = "metamynd"' "$GATEWAY_CFG" && grep -qF "supervisor_image = \"$PCA_IMAGE\"" "$GATEWAY_CFG"; }; then
+  || { grep -q '^name = "metamynd"' "$GATEWAY_CFG" && grep -qF 'supervisor_image = "local/openshell-supervisor:0.1.2-pca"' "$GATEWAY_CFG"; }; then
   act rm -f "$GATEWAY_CFG"
   if (( dry )); then say "would: systemctl --user restart openshell-gateway"
   else
