@@ -1,4 +1,4 @@
-// OpenShell v0.1.2 extension negotiation shared by the stub and the adapter: validate the
+// OpenShell v0.1.10 extension negotiation shared by the stub and the adapter: validate the
 // gateway's PeerMetadata and build the MiddlewareManifest (design §3.1 `describe`).
 
 export const CONTRACT_CAPABILITY = 'openshell.supervisor-middleware.contract';

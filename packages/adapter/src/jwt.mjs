@@ -1,4 +1,4 @@
-// Verifies the gateway-signed extension JWT that OpenShell v0.1.2 attaches to every
+// Verifies the gateway-signed extension JWT that OpenShell v0.1.10 attaches to every
 // middleware RPC as `authorization: Bearer <jwt>` (EdDSA, typ openshell-ext+jwt).
 // The key is the gateway's Ed25519 JWT public key, pinned out of band.
 import { createPublicKey, verify } from 'node:crypto';

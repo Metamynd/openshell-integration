@@ -2,7 +2,7 @@
   "name": "@metamynd/openshell-adapter",
   "version": "0.0.0",
   "private": true,
-  "description": "MetaMynd authorization as an OpenShell v0.1.2 supervisor middleware (POC)",
+  "description": "MetaMynd authorization as an OpenShell v0.1.10 supervisor middleware (POC)",
   "type": "module",
   "engines": {
     "node": ">=22"
