@@ -1,14 +1,14 @@
 ---
 name: run-openshell-poc
-description: Run the MetaMynd and NVIDIA OpenShell proof of concept, in which a purchase from an OpenShell sandbox is authorized by MetaMynd before it executes. Use when the user wants to evaluate, reproduce or demo MetaMynd authorization middleware on OpenShell. It is a proof of concept for evaluation, not a production install.
+description: Run the MetaMynd and OpenShell (CNCF) proof of concept, in which a purchase from an OpenShell v0.1.10 sandbox is authorized by MetaMynd before it executes. Use when the user wants to evaluate, reproduce or demo MetaMynd authorization middleware on OpenShell. It is a proof of concept for evaluation, not a production install.
 ---
 
 # Run the MetaMynd and OpenShell proof of concept
 
-This reproduces a proof of concept: MetaMynd authorization behind NVIDIA OpenShell supervisor
-middleware, shown with a mock purchasing API. Tell the user these things before starting:
+This reproduces a proof of concept: MetaMynd authorization behind OpenShell (CNCF) supervisor
+middleware, using the v0.1.10 HTTP hooks, shown with a mock purchasing API. Tell the user these things before starting:
 
-- It is a proof of concept, not a product, and not a claim of partnership with NVIDIA.
+- It is a proof of concept, not a product, and not a claim of partnership with the OpenShell project, the CNCF or NVIDIA.
 - It has run on one host (WSL2 with Docker). The independent threat review is still open.
 - Agents stay on testnet and purchases go to a mock API, so no real value moves.
 
@@ -21,8 +21,14 @@ It needs Linux or WSL2 Ubuntu 24.04 with systemd, kernel 6.2 or later, Landlock,
 later, Node 22 or later, and OpenShell `v0.1.10`, the version the protos are pinned to. Under WSL,
 clone inside the WSL filesystem and not under `/mnt/c`.
 
-Show the user the OpenShell install step from the runbook and let them decide whether to run it.
-Then, from the repository root:
+Show the user the OpenShell install step from the runbook and let them decide whether to run it:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.10/install.sh | OPENSHELL_VERSION=v0.1.10 sh
+```
+
+The adapter and an older gateway refuse each other at `Describe`, because the adapter requires the
+`openshell.supervisor-middleware.http-hooks` capability. Then, from the repository root:
 
 ```bash
 bash tools/host-preflight.sh
