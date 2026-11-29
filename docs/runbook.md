@@ -136,12 +136,13 @@ The script proves that a sandbox can reach a host-local purchasing stand-in (`to
 On both routes it checks that L7 enforcement applies, and that the `m0-purchasing` provider's bearer token is substituted after the sandbox while the sandbox only ever holds a placeholder.
 
 Facts this relies on (OpenShell v0.1.2, Docker driver):
-- **Upstream TLS trust.** The supervisor verifies upstream TLS against `/etc/ssl/certs/ca-certificates.crt` inside its own image. v0.1.2 has no config setting to add a private CA with the Docker driver. The script therefore builds `local/openshell-supervisor:0.1.2-pca`: the stock image with the stock bundle plus the POC CA, from `deploy/images/supervisor-pca`. It points the driver at that image through `[openshell.drivers.docker] supervisor_image`. The tag is local-only; a `latest` or `dev` tag would be re-pulled.
-- **Bundle permissions.** The supervisor runs as `nobody`, and a Dockerfile `COPY` keeps the source file's mode. If the bundle is `0600` (a strict `umask`, or a copy out of a root-only directory), the supervisor cannot read it and silently falls back to its built-in public roots. Every request to the purchasing gateway is then allowed by policy and fails at once: the sandbox sees `Empty reply from server`, the short log shows two `NET:FAIL` lines, and the OCSF JSON log (`openshell settings set <sandbox> --key ocsf_json_enabled --value true`, then `/var/log/openshell-ocsf.*.log` in the supervisor container) says `Proxy connection error: invalid peer certificate: UnknownIssuer`. `openssl` checks run as root on the host still pass. The Dockerfile copies the bundle with `--chmod=0644`, and the scripts `chmod 644` it. To check a running sandbox, `stat -c '%a' /proc/<supervisor pid>/root/etc/ssl/certs/ca-certificates.crt` must print `644`. The supervisor reads the bundle once at start, so a fixed image needs a recreated sandbox. Found on a droplet install on 5 Oct 2026. The startup warning `host.openshell.internal maps to a non-link-local IP; trusted-gateway SSRF exemption disabled` is unrelated and expected with the Docker driver, which pins the alias to `127.0.0.1` by another path.
+- **Upstream TLS trust.** Since v0.1.10 the gateway adds a private CA to destination TLS trust through `[openshell.supervisor.network] additional_ca_bundle`. The script points it at `state/certs/ca.pem` and runs the stock supervisor image, so there is no derived image to rebuild for each release. The gateway reads the file once at startup, normalises it into its own copy and bind-mounts that into each supervisor. A bad file stops the gateway from starting, with the field name and path in the error.
+- **Bundle requirements.** The path must be a regular PEM file on the gateway host: no symlink, no private key, no DER. `tools/lib/openshell.sh` (`check_ca_bundle`) checks this before it writes `gateway.toml`. Because the gateway owns the normalised copy, the old `0644`/`nobody` permission trap no longer applies. Changing the CA needs a gateway restart and a recreated sandbox.
+- **Trust scope.** The supervisor *and* the workload trust `additional_ca_bundle` for every destination, not only `host.openshell.internal`. Keep the POC CA private to this host, and never reuse it to sign anything outside the POC. Under v0.1.2 (29 Sep and 5 Oct 2026 runs) trust came from the derived image `local/openshell-supervisor:0.1.2-pca`, and only the supervisor trusted the CA. The startup warning `host.openshell.internal maps to a non-link-local IP; trusted-gateway SSRF exemption disabled` is unrelated and expected with the Docker driver.
 - **Loopback reachability.** Loopback destinations are always blocked, even with `allowed_ips`. The single exception is the policy host `host.openshell.internal`, which the Docker driver pins to the gateway's address (`127.0.0.1`), so no `allowed_ips` entry is needed. Custom names such as `purchasing.poc.internal` would need real DNS, and a loopback answer would still be blocked.
 - **Credential binding.** The credential binds through an endpointless provider profile (`deploy/openshell/m0-purchasing-profile.yaml`) and `credential_binding` in the sandbox policy.
 
-On exit the script always deletes the sandbox, the `m0-purchasing` provider and the `m0-purchasing-gw` profile. It removes `gateway.toml` and restarts the gateway on the stock supervisor image. The derived image stays in local Docker for reuse.
+On exit the script always deletes the sandbox, the `m0-purchasing` provider and the `m0-purchasing-gw` profile. It removes `gateway.toml` and restarts the gateway on its defaults. A `local/openshell-supervisor:0.1.2-pca` image left by a v0.1.2 run is no longer used; remove it with `docker rmi` if you like.
 
 ### Result: 29 Sep 2026 on COO-JASIM-NB1 (step 0.5 passed, spike S3 closed, M0 complete)
 
@@ -151,7 +152,7 @@ On exit the script always deletes the sandbox, the `m0-purchasing` provider and 
 - `POST http://host.openshell.internal:8081/purchase-requests` did the same (`auth_is_real_token: true`).
 - L7 enforcement held on the TLS path: `DELETE` got a 403.
 
-**Decision:** the purchasing gateway runs HTTPS on `127.0.0.1:8443` as `host.openshell.internal`, trusted through the derived supervisor image. The plain-HTTP fallback is not needed. A profile with `auth_style: bearer` also needs `header_name: authorization` in v0.1.2.
+**Decision:** the purchasing gateway runs HTTPS on `127.0.0.1:8443` as `host.openshell.internal`, trusted through the derived supervisor image (from v0.1.10: through `additional_ca_bundle`). The plain-HTTP fallback is not needed. A profile with `auth_style: bearer` also needs `header_name: authorization` in v0.1.2.
 
 ## MetaMynd POC tenant and latency probe (build plan step 0.6, spike S5)
 
@@ -293,7 +294,7 @@ The real adapter (`packages/adapter/src/main.mjs`) is built with no MetaMynd all
 
 1. Starts the purchasing stack.
 2. Starts the adapter on `127.0.0.1:50051` over TLS.
-3. Writes `gateway.toml`: middleware `metamynd` with `timeout = "5s"`, and the Docker driver using `local/openshell-supervisor:0.1.2-pca`.
+3. Writes `gateway.toml`: middleware `metamynd` with `timeout = "5s"`, and `[openshell.supervisor.network] additional_ca_bundle` set to the POC CA.
 4. Creates a sandbox with `deploy/openshell/m2-policy.yaml`, whose L7 rules allow the requests under test so that any denial comes from the adapter.
 5. Binds the sandbox's UUID to agent A with `packages/adapter/bin/bindings.mjs`.
 6. Sends seven requests from inside the sandbox, each expected to be denied with a specific reason code:
