@@ -94,20 +94,20 @@ test('the gate rejects past its deadline and on a config/DID mismatch', async ()
   await assert.rejects(createMetaMyndGate({ agentsDir, guardFactory: f.factory })({ binding: { ...binding, agentDid: 'did:hedera:testnet:zOther' }, route, canon, requestContext }), /does not match/);
 });
 
-test('the response hook journals the upstream status and always skips', async () => {
+test('the response hook journals the upstream status and continues without the body', async () => {
   /** @type {any[]} */ const journal = [];
   const { server, port } = await startMiddlewareServer({ bind: '127.0.0.1:0', tls: null, handlers: {},
     responseHandlers: createResponseHandlers({ verifyToken: null, journal: { append: (/** @type {any} */ e) => journal.push(e) } }) });
-  const { HttpResponsePreReturn } = loadMiddlewareProto();
-  const client = /** @type {any} */ (new HttpResponsePreReturn(`127.0.0.1:${port}`, grpc.credentials.createInsecure()));
+  const { HttpHooks } = loadMiddlewareProto();
+  const client = /** @type {any} */ (new HttpHooks(`127.0.0.1:${port}`, grpc.credentials.createInsecure()));
   try {
-    const stream = client.Evaluate();
+    const stream = client.EvaluateHttpResponseHook();
     stream.on('error', () => {});
     const closed = new Promise((resolve) => stream.on('status', resolve));
     const reply = new Promise((resolve) => stream.on('data', resolve));
-    stream.write({ preflight: { context: { request_id: 'req-9', sandbox_id: 'sb-1' }, status_code: 201, middleware_name: 'metamynd' } });
+    stream.write({ preflight: { context: { request_id: 'req-9', sandbox_id: 'sb-1' }, response: { status_code: 201 }, middleware_name: 'metamynd' } });
     const result = /** @type {any} */ (await reply);
-    assert.ok(result.preflight_result?.skip, 'preflight is always skipped');
+    assert.ok(result.preflight_result?.continue_without_body, 'a route without access continues without its body');
     stream.end();
     await closed;
     assert.deepEqual(journal[0], { kind: 'response', requestId: 'req-9', sandboxId: 'sb-1', statusCode: 201 });

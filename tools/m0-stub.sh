@@ -104,10 +104,10 @@ echo "$body" | head -c 600; echo
 grep -q '"error":"middleware_denied"' <<<"$body" && grep -q '"reason_code":"stub_deny"' <<<"$body" \
   && ok "body is middleware_denied with reason_code stub_deny" || bad "403 body is not middleware_denied/stub_deny"
 
-evaluate=$(grep '"rpc":"EvaluateHttpRequest"' "$stub_log" | tail -n1)
+evaluate=$(grep '"rpc":"EvaluateHttpRequestHook"' "$stub_log" | tail -n1)
 [[ -n "$evaluate" ]] && echo "$evaluate"
 grep -q '"auth":"ok"' <<<"$evaluate" && ok "stub verified the supervisor JWT and matched its sandbox_id" \
-  || bad "stub did not see an authenticated, sandbox-matched EvaluateHttpRequest"
+  || bad "stub did not see an authenticated, sandbox-matched EvaluateHttpRequestHook"
 
 echo "== waiting for the OCSF middleware denial event (up to 30s) -> $sandbox_log"
 denied=""

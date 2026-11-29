@@ -85,7 +85,7 @@ The script performs these steps:
 2. Starts the stub (`packages/adapter/src/stub-main.mjs`) on `127.0.0.1:50051` over TLS. The stub checks the gateway's Ed25519 JWT against `~/.local/state/openshell/tls/jwt/public.pem`.
 3. Registers the stub by writing `~/.config/openshell/gateway.toml` and restarting the `openshell-gateway` user service.
 4. Creates a sandbox with `deploy/openshell/m0-stub-policy.yaml`. That policy's L7 rules *allow* `POST /markdown`, so a denial of that request can only come from the middleware.
-5. Checks four things: a 403 `middleware_denied` response with `reason_code: stub_deny`; an authenticated `EvaluateHttpRequest` in the stub log whose JWT `sandbox_id` matches the request context; the OCSF event `reason:middleware_denied:metamynd-stub:stub_deny`; and authenticated `Describe` and `ValidateConfig` calls from the gateway.
+5. Checks four things: a 403 `middleware_denied` response with `reason_code: stub_deny`; an authenticated `EvaluateHttpRequestHook` in the stub log whose JWT `sandbox_id` matches the request context; the OCSF event `reason:middleware_denied:metamynd-stub:stub_deny`; and authenticated `Describe` and `ValidateConfig` calls from the gateway.
 6. On exit, always deletes the sandbox, removes `gateway.toml`, restarts the gateway on its defaults, and stops the stub.
 
 Facts this relies on (OpenShell v0.1.2):
@@ -102,7 +102,7 @@ All seven checks passed:
 3. The gateway called `Describe` with a JWT that verified (`caller_kind=gateway`).
 4. The gateway called `ValidateConfig` when the sandbox was created with the middleware policy.
 5. The POST from the sandbox got a **403** with the body `{"error":"middleware_denied","middleware":"metamynd-stub","reason_code":"stub_deny","layer":"l7","policy":"github",…}`.
-6. The stub received an authenticated `EvaluateHttpRequest`:
+6. The stub received an authenticated `EvaluateHttpRequest` (on v0.1.2; from v0.1.10 the stub serves `EvaluateHttpRequestHook` and denies at preflight):
 
    ```json
    {"rpc":"EvaluateHttpRequest","auth":"ok","request_id":"8a0056ee-…","sandbox_id":"159bd5a3-…",
@@ -431,7 +431,7 @@ R19–R22 were added on 30 Sep 2026 to close two report gaps: every earlier row 
 
 Allowed-purchase rows (`attempt_allow`) retry an empty reply from OpenShell, but only when the ledger shows nothing executed, so a retry can never buy twice. Each retry prints a `note` line with the stale-generation drop count.
 
-It also runs `tools/policy-lint.sh` against each sandbox's effective policy, checking for: `tls: skip`, `protocol: tcp`, `allowed_ips`, literal-IP hosts, `enforcement: audit`, `fail_open`, a missing adapter, or an adapter that is not the last stage.
+It also runs `tools/policy-lint.sh` against each sandbox's effective policy, checking for: `tls: skip`, `protocol: tcp`, `allowed_ips`, literal-IP hosts, `enforcement: audit`, `fail_open`, a missing adapter, an adapter that is not `on_error: fail_closed`, or an adapter that is not the last stage. `bash tools/policy-lint.sh --file <policy.yaml>` runs the same checks on a policy file; CI runs it on the M2 and M3 policies.
 
 The revocation watcher (`packages/adapter/bin/watcher.mjs`) polls `openshell sandbox list -o json` every 2 s and revokes a binding after 2 consecutive misses. A failed poll never revokes anything.
 
