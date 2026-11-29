@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # M0 upstream-trust test (build plan step 0.5, spike S3). Proves a sandbox can reach a
 # host-local purchasing stand-in at host.openshell.internal over
-#   (a) HTTPS with a private CA, trusted via a derived supervisor image, and
+#   (a) HTTPS with a private CA, trusted via [openshell.supervisor.network] additional_ca_bundle, and
 #   (b) plain HTTP (the fallback),
 # with L7 enforcement and the provider credential substituted after the sandbox, while
 # the sandbox itself only ever holds a placeholder. Always restores the gateway defaults
@@ -12,19 +12,20 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 cfg="${XDG_CONFIG_HOME:-$HOME/.config}/openshell/gateway.toml"
 image="mm-poc-smoke:0.1"
-pca_image="local/openshell-supervisor:0.1.2-pca"
-base_image="ghcr.io/nvidia/openshell/supervisor:0.1.2"
 profile_id="m0-purchasing-gw"
 provider="m0-purchasing"
 name="m0-upstream-$$"
 out="docs/report/runs"
-mkdir -p "$out" state/supervisor-pca
+mkdir -p "$out"
 echo_log="$out/m0-upstream-echo.log"
 fail=0
 echo_pid=""
 wrote_cfg=0
 created_profile=0
 created_provider=0
+
+# shellcheck source=tools/lib/openshell.sh
+source tools/lib/openshell.sh   # check_ca_bundle
 
 ok()  { printf 'ok    %s\n' "$1"; }
 bad() { printf 'FAIL  %s\n' "$1"; fail=1; }
@@ -60,16 +61,8 @@ openssl x509 -in state/certs/server.pem -noout -ext subjectAltName 2>/dev/null |
   || die "state/certs/server.pem lacks SAN host.openshell.internal (run: bash tools/gen-middleware-certs.sh --force)"
 docker build -q -t "$image" deploy/images/smoke >/dev/null || die "docker build $image"
 
-echo "== building $pca_image (stock supervisor CA bundle + POC CA)"
-docker image inspect "$base_image" >/dev/null 2>&1 || docker pull -q "$base_image" >/dev/null || die "pull $base_image"
-cid=$(docker create "$base_image") || die "docker create $base_image"
-docker cp "$cid:/etc/ssl/certs/ca-certificates.crt" state/supervisor-pca/stock-bundle.crt >/dev/null || { docker rm "$cid" >/dev/null; die "copy stock CA bundle"; }
-docker rm "$cid" >/dev/null
-cat state/supervisor-pca/stock-bundle.crt state/certs/ca.pem > state/supervisor-pca/ca-bundle.crt
-chmod 644 state/supervisor-pca/ca-bundle.crt   # the supervisor runs as nobody; see the Dockerfile
-cp deploy/images/supervisor-pca/Dockerfile state/supervisor-pca/Dockerfile
-docker build -q --build-arg "BASE=$base_image" -t "$pca_image" state/supervisor-pca >/dev/null || die "docker build $pca_image"
-ok "built $pca_image ($(grep -c 'BEGIN CERTIFICATE' state/supervisor-pca/ca-bundle.crt) roots)"
+check_ca_bundle "$root/state/certs/ca.pem" || exit 1
+ok "POC CA is a regular, certificate-only PEM file"
 
 echo "== starting the purchasing stand-in on 127.0.0.1:8443 (TLS) and :8081 (HTTP)"
 token=$(openssl rand -hex 24)
@@ -81,14 +74,14 @@ for _ in $(seq 1 20); do [[ $(grep -c '"event":"listening"' "$echo_log") -ge 2 ]
 [[ $(grep -c '"event":"listening"' "$echo_log") -ge 2 ]] || { cat "$echo_log"; die "stand-in did not start"; }
 ok "stand-in listening"
 
-echo "== pointing the gateway's Docker driver at $pca_image and restarting it"
+echo "== adding the POC CA to the supervisor's destination trust and restarting the gateway"
 mkdir -p "$(dirname "$cfg")"
 cat > "$cfg" <<EOF
 [openshell]
 version = 2
 
-[openshell.drivers.docker]
-supervisor_image = "$pca_image"
+[openshell.supervisor.network]
+additional_ca_bundle = "$root/state/certs/ca.pem"
 EOF
 wrote_cfg=1
 systemctl --user restart openshell-gateway
@@ -105,8 +98,6 @@ ok "provider $provider created from profile $profile_id"
 echo "== creating sandbox $name"
 openshell sandbox create --name "$name" --from "$image" --no-auto-providers --provider "$provider" \
   --policy deploy/openshell/m0-upstream-policy.yaml --detach -- sleep 600 || die "sandbox create"
-if [[ -n "$(docker ps -q --filter "ancestor=$pca_image")" ]]; then ok "a supervisor container runs $pca_image"; else
-  bad "no running container uses $pca_image"; docker ps --format '   {{.Image}}  {{.Names}}'; fi
 
 in_sandbox() { openshell sandbox exec -n "$name" --no-tty -- sh -c "$1"; }
 

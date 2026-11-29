@@ -421,7 +421,7 @@ The join keys, in order:
 | Adapter | WSL2 host process, user `mmadapter` | 50051 (TLS) | Bound to `127.0.0.1:50051`. Supervisors use host networking, and the gateway does not resolve `host.openshell.internal`, so the registration uses the IP (spike S2) |
 | Signer daemons | WSL2, user `mmadapter` | UNIX sockets in `state/signers/` | One per DID |
 | Watcher | WSL2 host process | none | mTLS bundle from `~/.config/openshell/gateways/<name>/mtls/` |
-| Purchasing gateway | WSL2 host process, `127.0.0.1:8443` | 8443 (TLS) | Addressed as `host.openshell.internal`, the only policy host OpenShell pins to loopback. Its certificate is from the POC CA, with SAN `DNS:host.openshell.internal`. Supervisors trust that CA through the derived image `local/openshell-supervisor:0.1.2-pca` (spike S3) |
+| Purchasing gateway | WSL2 host process, `127.0.0.1:8443` | 8443 (TLS) | Addressed as `host.openshell.internal`, the only policy host OpenShell pins to loopback. Its certificate is from the POC CA, with SAN `DNS:host.openshell.internal`. Supervisors trust that CA through `[openshell.supervisor.network] additional_ca_bundle` (OpenShell v0.1.10; on v0.1.2 a derived supervisor image, spike S3) |
 | Mock purchasing API | Same docker network | 8080 (HTTP, internal only) | |
 | Sandboxes A, B | OpenShell docker driver | none | Custom agent image; provider `purchasing-api` |
 
@@ -464,7 +464,7 @@ CI runs unit and contract tests on every PR. System tests run manually on the WS
 | --- | --- | --- |
 | S1 | Does the WSL2 kernel pass OpenShell's Landlock ABI 3 and seccomp checks? | **Closed:** kernel 6.18 with Landlock ABI 7 passes (runbook step 0.2) |
 | S2 | Can supervisors (Docker driver) reach a host-local middleware, and does TLS with a private CA work? | **Closed:** `https://127.0.0.1:50051` works for both the gateway and supervisors, and the gateway ships the pinned CA (runbook step 0.4) |
-| S3 | How does the supervisor trust the purchasing gateway's private CA? Upstream roots come from the **supervisor image's** system bundle. | **Closed:** a derived `local/openshell-supervisor:0.1.2-pca` image (stock bundle + POC CA), set through `[openshell.drivers.docker] supervisor_image`, verifies `host.openshell.internal:8443`. Plain HTTP also works as a fallback (runbook step 0.5) |
+| S3 | How does the supervisor trust the purchasing gateway's private CA? Upstream roots come from the **supervisor image's** system bundle. | **Closed:** a derived `local/openshell-supervisor:0.1.2-pca` image (stock bundle + POC CA), set through `[openshell.drivers.docker] supervisor_image`, verifies `host.openshell.internal:8443`. Plain HTTP also works as a fallback (runbook step 0.5). **Superseded on v0.1.10** by `additional_ca_bundle`; the derived image is gone |
 | S4 | Does `agentsafe-http-gateway` accept the adapter-built `x-magp-request` unchanged (the `authorizationId` field, the context-signature default)? | **Closed:** yes. `buildSignedRequest` plus `authorizationId`, sent after `authorize`, is accepted, and the gateway claims, forwards and captures (runbook M1) |
 | S5 | What is the MetaMynd authorize latency from the POC host? It drives the middleware timeout. | **Closed:** allow p95 1.57 s against metamynd.ai; timeout set to 5 s, with a 4 s gate deadline (§5.3) |
 | S6 | Can a provider placeholder in `Authorization` reach the purchasing gateway intact after substitution while `x-magp-request` survives? | **Closed:** yes. Both survive the chain and the purchasing gateway claims and captures (runbook M3) |
