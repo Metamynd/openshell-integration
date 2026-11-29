@@ -257,3 +257,19 @@ test('request trailers and out-of-order events fail closed', async () => {
   await done;
   assert.equal(seen[0]?.deny?.diagnostics?.reason_code, 'metamynd_internal_error');
 });
+
+test('a stream closed after inspect but before the body gets an explicit denial, never silence', async () => {
+  gateImpl = () => { throw new Error('gate must not be called'); };
+  const stream = hooks.EvaluateHttpRequestHook((() => { const md = new grpc.Metadata(); md.add('authorization', supervisor()); return md; })());
+  /** @type {any[]} */ const seen = [];
+  const done = new Promise((resolve) => { stream.on('data', (/** @type {any} */ r) => seen.push(r)); stream.on('status', resolve); stream.on('error', resolve); });
+  const e = evaluation({});
+  stream.write({ preflight: { request: { target: e.target, headers: e.headers }, phase: e.phase, context: e.context, middleware_name: 'metamynd', config: e.config,
+    permitted_body_modes: ['HTTP_BODY_MODE_WHOLE_BODY'], unavailable_body_modes: [], limits: { max_chunk_bytes: '65536', max_whole_body_bytes: '65536' } } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  stream.end();
+  await done;
+  assert.ok(seen[0]?.preflight_result?.inspect, 'the stage asked for the body');
+  assert.equal(seen[1]?.deny?.diagnostics?.reason_code, 'metamynd_body_uninspectable');
+  assert.equal(journal.at(-1).why, 'the stream ended before the body');
+});

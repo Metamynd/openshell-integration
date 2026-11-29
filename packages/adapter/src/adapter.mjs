@@ -54,8 +54,10 @@ const sameHeaders = (a, b) => a.length === b.length && a.every((h, i) => h.name 
  * @param {(event: any) => Promise<any | null>} handle returns the result to write, or null for none
  * @param {(event: any, err: unknown) => any | null} onError
  * @param {(result: any) => boolean} terminal whether a result ends this stage's part in the exchange
+ * @param {() => any | null} [onHalfClose] the result to write when OpenShell closes its side before this stage answered
+ *   terminally (e.g. after `inspect`, before the body): never left without an explicit denial
  */
-function serveStream(call, handle, onError, terminal) {
+function serveStream(call, handle, onError, terminal, onHalfClose = () => null) {
   let chain = Promise.resolve();
   let ended = false;
   /** @param {any} result */
@@ -74,7 +76,13 @@ function serveStream(call, handle, onError, terminal) {
       }
     });
   });
-  call.on('end', () => { chain = chain.then(() => { if (!ended) { ended = true; call.end(); } }); });
+  call.on('end', () => {
+    chain = chain.then(() => {
+      if (ended) return;
+      write(onHalfClose());
+      if (!ended) { ended = true; call.end(); }
+    });
+  });
   call.on('error', () => { ended = true; });
 }
 
@@ -191,7 +199,14 @@ export function createResponseHandlers({ verifyToken, journal, routeSets, regist
           if (event?.preflight && !anyAccess) return release();
           return block('ACCESS_CONTEXT_UNCHECKABLE', 'adapter error');
         },
-        (result) => Boolean(result.block_delivery || result.whole_body_result || result.preflight_result?.continue_without_body));
+        (result) => Boolean(result.block_delivery || result.whole_body_result || result.preflight_result?.continue_without_body),
+        () => {
+          const p = pending;
+          if (!p) return null;
+          pending = null;
+          record({ ...p.entry, access: 'withheld', reasonCode: 'ACCESS_CONTEXT_UNCHECKABLE', why: 'the stream ended before the body' });
+          return block('ACCESS_CONTEXT_UNCHECKABLE', 'the stream ended before the body');
+        });
     },
   };
 }
@@ -472,7 +487,13 @@ export function createAdapterHandlers({ verifyToken, audience, maxPayloadBytes, 
           log({ rpc: 'EvaluateHttpRequestHook', event: 'error', error: String(/** @type {Error} */ (err)?.message ?? err) });
           return denial(REASON.INTERNAL, 'unexpected adapter error');
         },
-        (result) => Boolean(result.deny || result.whole_body_result || result.preflight_result?.continue_without_body));
+        (result) => Boolean(result.deny || result.whole_body_result || result.preflight_result?.continue_without_body),
+        () => {
+          const p = pending;
+          if (!p) return null;
+          pending = null;
+          return answer(p.entry, p.started, denier(p.entry)(REASON.BODY_UNINSPECTABLE, 'the stream ended before the body'), 'body');
+        });
     },
   };
 }

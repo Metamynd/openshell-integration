@@ -145,3 +145,22 @@ test('the principal comes from the route or the binding, never the request', () 
   assert.equal(accessPrincipal({ tenant: ['/t'], principal: 'binding' }, null), null);
   assert.equal(checkAccessBody(Buffer.from([0xff]), { tenant: ['/t'], principal: 'binding' }, { tenantId: 'a' })?.detail, 'the answer is not UTF-8');
 });
+
+test('an answer larger than the selected limit, or a stream closed before the body, is withheld', async () => {
+  const big = await responseHook(hooks, { context: { request_id: 'req-1', sandbox_id: SB }, config, target: target('/records'), maxWholeBody: 16,
+    body: Buffer.from(JSON.stringify({ items: [{ tenantId: 'acme', owner: 'alice' }] })) });
+  assert.equal(big.preflight.preflight_result.inspect.whole_body.max_body_bytes, '16');
+  assert.equal(big.body.block_delivery.diagnostics.reason_code, 'metamynd_access_context_uncheckable');
+
+  const stream = hooks.EvaluateHttpResponseHook(new grpc.Metadata());
+  /** @type {any[]} */ const seen = [];
+  const done = new Promise((resolve) => { stream.on('data', (/** @type {any} */ r) => seen.push(r)); stream.on('status', resolve); stream.on('error', resolve); });
+  stream.write({ preflight: { response: { target: target('/records'), status_code: 200, headers: [], request_headers: [] }, context: { request_id: 'req-2', sandbox_id: SB },
+    middleware_name: 'metamynd', config, permitted_body_modes: ['HTTP_BODY_MODE_WHOLE_BODY'], unavailable_body_modes: [], limits: { max_chunk_bytes: '65536', max_whole_body_bytes: '65536' } } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  stream.end();
+  await done;
+  assert.ok(seen[0]?.preflight_result?.inspect);
+  assert.equal(seen[1]?.block_delivery?.diagnostics?.reason_code, 'metamynd_access_context_uncheckable');
+  assert.equal(journal.at(-1).access, 'withheld');
+});
