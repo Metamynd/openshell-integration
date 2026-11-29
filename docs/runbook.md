@@ -26,7 +26,7 @@ The POC runs on **COO-JASIM-NB1**, in Windows 11 + WSL2 Ubuntu 24.04. The repo i
 2. Install OpenShell pinned to the tag:
 
    ```shell
-   curl -LsSf https://raw.githubusercontent.com/NVIDIA/OpenShell/v0.1.2/install.sh | OPENSHELL_VERSION=v0.1.2 sh
+   curl -LsSf https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.10/install.sh | OPENSHELL_VERSION=v0.1.10 sh
    ```
 3. Run `openshell status`, which should report `Connected`, then `bash tools/host-preflight.sh`.
 

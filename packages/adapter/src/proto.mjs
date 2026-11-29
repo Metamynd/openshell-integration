@@ -1,9 +1,9 @@
-// Loads the vendored OpenShell v0.1.2 middleware protos (see versions.lock).
+// Loads the vendored OpenShell v0.1.10 middleware protos (see versions.lock).
 import { fileURLToPath } from 'node:url';
 import grpc from '@grpc/grpc-js';
 import protoLoader from '@grpc/proto-loader';
 
-const PROTO_DIR = fileURLToPath(new URL('../../../proto/v0.1.2/', import.meta.url));
+const PROTO_DIR = fileURLToPath(new URL('../../../proto/v0.1.10/', import.meta.url));
 
 /**
  * @param {grpc.GrpcObject} root
