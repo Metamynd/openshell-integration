@@ -5,7 +5,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lock="$root/versions.lock"
-dest="$root/proto/v0.1.2"
+dest="$root/proto/v0.1.10"
 pin() { node -e "const l=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).openshell; console.log(eval(process.argv[2]))" "$lock" "$1"; }
 repo="$(pin l.repo)"
 commit="$(pin l.commit)"
@@ -13,6 +13,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 git -C "$tmp" init -q
+# Hash the bytes as committed upstream: no CRLF conversion on Windows checkouts.
+git -C "$tmp" config core.autocrlf false
 git -C "$tmp" fetch -q --depth 1 "$repo" "$commit"
 git -C "$tmp" checkout -q FETCH_HEAD
 

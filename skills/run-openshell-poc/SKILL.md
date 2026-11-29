@@ -18,7 +18,7 @@ follow it if it differs from this summary.
 ## 1. Check the host
 
 It needs Linux or WSL2 Ubuntu 24.04 with systemd, kernel 6.2 or later, Landlock, Docker Engine 28 or
-later, Node 22 or later, and OpenShell `v0.1.2`, the version the protos are pinned to. Under WSL,
+later, Node 22 or later, and OpenShell `v0.1.10`, the version the protos are pinned to. Under WSL,
 clone inside the WSL filesystem and not under `/mnt/c`.
 
 Show the user the OpenShell install step from the runbook and let them decide whether to run it.

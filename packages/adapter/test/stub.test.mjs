@@ -17,7 +17,7 @@ let client;
 const GATEWAY_META = {
   protocol_version: { major: 1, minor: 0 },
   implementation_name: 'openshell/gateway',
-  implementation_version: '0.1.2',
+  implementation_version: '0.1.10',
   supported_capabilities: [CONTRACT_CAPABILITY],
   required_capabilities: [CONTRACT_CAPABILITY],
 };
@@ -62,7 +62,7 @@ function evaluation(sandboxId) {
   };
 }
 
-test('Describe returns a manifest the v0.1.2 gateway accepts', async () => {
+test('Describe returns a manifest the v0.1.10 gateway accepts', async () => {
   const res = await call('Describe', { gateway: GATEWAY_META }, meta(mintToken(keys.privateKey)));
   assert.equal(res.expected_audience, AUDIENCE);
   assert.deepEqual(res.extension.protocol_version, { major: 1, minor: 0 });
