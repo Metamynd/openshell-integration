@@ -7,13 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import grpc from '@grpc/grpc-js';
 import { createAdapterHandlers } from '../src/adapter.mjs';
-import { CONTRACT_CAPABILITY } from '../src/describe.mjs';
+import { CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY } from '../src/describe.mjs';
 import { createExtensionVerifier } from '../src/jwt.mjs';
 import { loadMiddlewareProto } from '../src/proto.mjs';
 import { openRegistry, writeRegistry } from '../src/registry.mjs';
 import { validateRoutes } from '../src/routes.mjs';
 import { startMiddlewareServer } from '../src/server.mjs';
 import { ISSUER, KID, gatewayKeys, mintToken, supervisorClaims } from './helpers.mjs';
+import { requestHook } from './hooks.mjs';
 
 const AUDIENCE = 'urn:openshell:extension:middleware:metamynd';
 const SB = '159bd5a3-4814-4e8b-8ecf-8aca1681b7db';
@@ -22,6 +23,7 @@ const keys = gatewayKeys();
 const tok = (/** @type {Record<string, unknown>} */ claims) => mintToken(keys.privateKey, { aud: AUDIENCE, ...claims });
 
 /** @type {any} */ let client;
+/** @type {any} */ let hooks;
 /** @type {grpc.Server} */ let server;
 /** @type {any[]} */ const journal = [];
 /** @type {any} */ let gateImpl = null;
@@ -48,12 +50,14 @@ before(async () => {
   });
   const started = await startMiddlewareServer({ bind: '127.0.0.1:0', tls: null, handlers });
   server = started.server;
-  const { SupervisorMiddleware } = loadMiddlewareProto();
+  const { SupervisorMiddleware, HttpHooks } = loadMiddlewareProto();
   client = new SupervisorMiddleware(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
+  hooks = new HttpHooks(`127.0.0.1:${started.port}`, grpc.credentials.createInsecure());
 });
 
 after(() => {
   client.close();
+  hooks.close();
   server.forceShutdown();
 });
 
@@ -82,13 +86,22 @@ function evaluation(over = {}) {
 }
 const supervisor = (sb = SB) => tok(supervisorClaims(sb));
 /** @param {any} over @param {string} [auth] */
-const evaluate = (over, auth = supervisor()) => call('EvaluateHttpRequest', evaluation(over), auth);
+const evaluate = (over, auth = supervisor()) => requestHook(hooks, evaluation(over), auth);
+
+const GATEWAY = { protocol_version: { major: 1, minor: 0 }, supported_capabilities: [CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY], required_capabilities: [CONTRACT_CAPABILITY] };
 
 test('Describe negotiates with the gateway and advertises the request binding', async () => {
-  const res = await call('Describe', { gateway: { protocol_version: { major: 1, minor: 0 }, required_capabilities: [CONTRACT_CAPABILITY] } }, tok({}));
+  const res = await call('Describe', { gateway: GATEWAY }, tok({}));
   assert.equal(res.expected_audience, AUDIENCE);
   assert.equal(res.bindings[0].operation, 'SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_REQUEST');
   assert.equal(res.extension.implementation_name, 'metamynd/openshell-adapter');
+  assert.deepEqual(res.extension.required_capabilities, [CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY]);
+  assert.deepEqual(res.extension.supported_capabilities, [CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY]);
+});
+
+test('Describe refuses a gateway that predates HTTP hooks', async () => {
+  await assert.rejects(call('Describe', { gateway: { ...GATEWAY, supported_capabilities: [CONTRACT_CAPABILITY] } }, tok({})),
+    { code: grpc.status.FAILED_PRECONDITION, details: /http-hooks/ });
 });
 
 test('ValidateConfig accepts only a known route set', async () => {
@@ -175,4 +188,72 @@ test('the journal records the decision chain without request content', () => {
   assert.equal(last.osReasonCode, 'metamynd_sop_spend_cap');
   assert.equal(typeof last.latencyMs, 'number');
   assert.doesNotMatch(JSON.stringify(journal), /Bearer|content-type/);
+});
+
+// HTTP hooks (OpenShell v0.1.10): the stream lifecycle around the same decisions.
+test('a governed request asks for the whole body; a passthrough route continues without it', async () => {
+  gateImpl = async () => ({ permit: true, decision: 'allow', authorizationId: 'auth-3' });
+  const governed = await evaluate({});
+  assert.equal(governed.inspected, true);
+  assert.equal(governed.first.preflight_result.inspect.whole_body.max_body_bytes, '65536', 'capped at the adapter payload limit');
+  assert.ok(governed.final.whole_body_result.unchanged, 'the body is forwarded unchanged');
+  const read = await evaluate({ target: { method: 'GET', path: '/purchase-requests/pr_1' }, headers: [], body: Buffer.alloc(0) });
+  assert.equal(read.inspected, false);
+  assert.ok(read.first.preflight_result.continue_without_body);
+});
+
+test('a header changed between preflight and begin is denied', async () => {
+  gateImpl = () => { throw new Error('gate must not be called'); };
+  const r = await requestHook(hooks, { ...evaluation({}),
+    beginHeaders: [{ name: 'content-type', value: 'text/plain' }] }, supervisor());
+  assert.equal(r.inspected, true);
+  assert.equal(r.decision, 'DECISION_DENY');
+  assert.equal(r.reason_code, 'metamynd_request_rejected');
+  assert.equal(journal.at(-1).why, 'the request headers changed after preflight');
+  const added = await requestHook(hooks, { ...evaluation({}),
+    beginHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'x-late', value: '1' }] }, supervisor());
+  assert.equal(added.reason_code, 'metamynd_request_rejected');
+});
+
+test('an over-limit body is denied, whether OpenShell withholds the mode or sends too much', async () => {
+  gateImpl = () => { throw new Error('gate must not be called'); };
+  const withheld = await requestHook(hooks, { ...evaluation({}), permitted: [],
+    unavailable: [{ mode: 'HTTP_BODY_MODE_WHOLE_BODY', reason: 'HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT' }] }, supervisor());
+  assert.ok(withheld.first.deny, 'denied at preflight');
+  assert.equal(withheld.reason_code, 'metamynd_body_uninspectable');
+  assert.match(String(journal.at(-1).why), /OVER_LIMIT/);
+  const tooMuch = await requestHook(hooks, { ...evaluation({}), wholeBody: Buffer.alloc(65537, 0x20) }, supervisor());
+  assert.equal(tooMuch.reason_code, 'metamynd_body_uninspectable');
+  const smallOffer = await requestHook(hooks, { ...evaluation({}), maxWholeBody: 8 }, supervisor());
+  assert.equal(smallOffer.first.preflight_result.inspect.whole_body.max_body_bytes, '8', 'never asks for more than offered');
+  assert.equal(smallOffer.reason_code, 'metamynd_body_uninspectable');
+});
+
+test('a body the middleware cannot inspect is never let through on a route that needs it', async () => {
+  gateImpl = () => { throw new Error('gate must not be called'); };
+  for (const reason of ['ENCODED', 'OVER_LIMIT']) {
+    const r = await requestHook(hooks, { ...evaluation({}), permitted: [],
+      unavailable: [{ mode: 'HTTP_BODY_MODE_WHOLE_BODY', reason: `HTTP_BODY_UNAVAILABLE_REASON_${reason}` }, { mode: 'HTTP_BODY_MODE_DUPLEX', reason: `HTTP_BODY_UNAVAILABLE_REASON_${reason}` }] }, supervisor());
+    assert.equal(r.decision, 'DECISION_DENY', reason);
+    assert.equal(r.reason_code, 'metamynd_body_uninspectable', reason);
+  }
+  // The binding offers no body mode at all (max_payload_bytes 0): same answer.
+  assert.equal((await requestHook(hooks, { ...evaluation({}), permitted: [] }, supervisor())).reason_code, 'metamynd_body_uninspectable');
+  // A passthrough route needs no body, so the same head continues.
+  const read = await requestHook(hooks, { ...evaluation({ target: { method: 'GET', path: '/purchase-requests/pr_1' } }), permitted: [] }, supervisor());
+  assert.equal(read.decision, 'DECISION_ALLOW');
+});
+
+test('request trailers and out-of-order events fail closed', async () => {
+  gateImpl = () => { throw new Error('gate must not be called'); };
+  const trailers = await requestHook(hooks, { ...evaluation({}), trailers: [{ name: 'x-amount', value: '9999' }] }, supervisor());
+  assert.equal(trailers.reason_code, 'metamynd_request_rejected');
+  // A DUPLEX input chunk when WHOLE_BODY was selected: the whole_body result has already ended the exchange.
+  const stream = hooks.EvaluateHttpRequestHook(new grpc.Metadata());
+  /** @type {any[]} */ const seen = [];
+  const done = new Promise((resolve) => { stream.on('data', (/** @type {any} */ r) => seen.push(r)); stream.on('status', resolve); stream.on('error', resolve); });
+  stream.write({ input_chunk: { data: Buffer.from('x') } });
+  stream.end();
+  await done;
+  assert.equal(seen[0]?.deny?.diagnostics?.reason_code, 'metamynd_internal_error');
 });

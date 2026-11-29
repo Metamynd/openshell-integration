@@ -44,8 +44,8 @@ flowchart LR
   end
   SA -- "HTTPS via supervisor" --> PG
   SB -- "HTTPS via supervisor" --> PG
-  SA -. "EvaluateHttpRequest (JWT)" .-> AD
-  SB -. "EvaluateHttpRequest (JWT)" .-> AD
+  SA -. "HttpHooks request/response streams (JWT)" .-> AD
+  SB -. "HttpHooks request/response streams (JWT)" .-> AD
   GW -. "Describe / ValidateConfig (JWT)" .-> AD
   AD --> REG
   AD --> SGA
@@ -65,12 +65,12 @@ flowchart LR
 
 ### 3.1 Adapter (`packages/adapter`)
 
-A Node.js 22 (ESM) gRPC server that implements two services from the pinned protos: `openshell.middleware.v1.SupervisorMiddleware` and `openshell.middleware.v1.HttpResponsePreReturn`. The internal modules run in pipeline order:
+A Node.js 22 (ESM) gRPC server that implements two services from the pinned protos: `openshell.middleware.v1.SupervisorMiddleware` (`Describe`, `ValidateConfig`) and `openshell.middleware.v1.HttpHooks` (`EvaluateHttpRequestHook`, `EvaluateHttpResponseHook`). Since OpenShell v0.1.10 it no longer serves the legacy `EvaluateHttpRequest` and `HttpResponsePreReturn.Evaluate`, which OpenShell removes in 0.2.0 (§3.1a). The internal modules run in pipeline order:
 
 | Module | Responsibility |
 | --- | --- |
-| `server` | gRPC over TLS (`@grpc/grpc-js`, `@grpc/proto-loader` against `proto/v0.1.2/*.proto`). Message limit ≥ 4 MiB + 512 KiB. Graceful shutdown. |
-| `describe` | Returns the manifest: `extension` `PeerMetadata` (protocol 1.x, capability `openshell.supervisor-middleware.contract`), `expected_audience`, and two bindings: `HTTP_REQUEST/PRE_CREDENTIALS` and `HTTP_RESPONSE/PRE_RETURN`, each with `max_payload_bytes = 1 MiB`. It validates the gateway's `PeerMetadata` and rejects an unsupported major version. |
+| `server` | gRPC over TLS (`@grpc/grpc-js`, `@grpc/proto-loader` against `proto/v0.1.10/*.proto`). Message limit ≥ 4 MiB + 512 KiB. Graceful shutdown. |
+| `describe` | Returns the manifest: `extension` `PeerMetadata` (protocol 1.x, capabilities `openshell.supervisor-middleware.contract` and `openshell.supervisor-middleware.http-hooks`, both supported and required), `expected_audience`, and two bindings: `HTTP_REQUEST/PRE_CREDENTIALS` and `HTTP_RESPONSE/PRE_RETURN`, each with `max_payload_bytes = 1 MiB`. It validates the gateway's `PeerMetadata` and rejects an unsupported major version or a peer that does not support HTTP hooks. |
 | `auth` | Verifies the gateway JWT on every RPC (§6.1). Returns an `AuthContext {callerKind, sandboxId, gatewayId}`. |
 | `config` | `ValidateConfig`: strict schema for the policy `config` Struct (§4.3). It rejects unknown keys. |
 | `binding` | `sandbox_id` → `Binding` lookup from the registry (§4.4). A missing, revoked or generation-mismatched binding is denied. |
@@ -79,9 +79,24 @@ A Node.js 22 (ESM) gRPC server that implements two services from the pinned prot
 | `canon` | Rejects any request `content-encoding`, a non-JSON `content-type`, oversize bodies and duplicate or conflicting headers. Parses the body with the gateway's `parseStrictJson`, enforces `allowedFields` and `valueFields`, and extracts `{amount, currency, merchant, resource}`. |
 | `signer` | One cached `agentsafe-guard` instance per binding, created with `createGuard({ api, agentDid, keyProvider: 'daemon', daemonSocketPath })`. It calls `buildSignedRequest({ action, amount, currency, merchant, resource, context, trace, payload })` with `payload` = the parsed body and `context` = `{ riskLevel }` taken from the matched route (§4.2). That call produces `payloadDigest`/`payloadSignature` and `envelopeSignature`. |
 | `gate` | `POST {MM_API}/policy/mandate/authorize` with the signed request and a hard deadline (§5.3). It classifies the response into `Verdict {permit, decision, reasonCode, authorizationId, eventId, escalationId, envelopeId}`. Only HTTP 200 with `allow` or `observe` is a permit. |
-| `decide` | Builds `HttpRequestResult`. A permit gives `ALLOW` plus a header mutation `x-magp-request` (overwrite) = JSON of `{...signed, authorizationId}`. Anything else gives `DENY` plus a mapped `reason_code` (§4.5). It never replaces the body. |
-| `response` | `HttpResponsePreReturn.Evaluate`: at preflight it records `status_code` against `request_id`. A route without `access` is skipped and never blocked. A route with `access` (§4.2a) asks for the whole body of a 2xx answer and blocks its delivery unless every named tenant and user field holds the sandbox's principal. |
+| `decide` | Answers the request stream. A permit gives `whole_body_result` (`unchanged`) plus a header mutation `x-magp-request` (overwrite) = JSON of `{...signed, authorizationId}`. Anything else gives `deny` with a mapped `diagnostics.reason_code` (§4.5). It never replaces the body. |
+| `response` | `HttpHooks.EvaluateHttpResponseHook`: at preflight it records `status_code` against `request_id`. A route without `access` continues without its body and is never blocked. A route with `access` (§4.2a) asks for the whole body of a 2xx answer and blocks its delivery unless every named tenant and user field holds the sandbox's principal. |
 | `journal` | Append-only JSONL decision journal (§4.6), fsynced per record. This is the bridge for correlating evidence. |
+
+#### 3.1a HTTP hooks lifecycle (OpenShell v0.1.10)
+
+Each request and each response is one bidirectional stream. The adapter maps its decisions onto it like this:
+
+| Stage | What the adapter does |
+| --- | --- |
+| Request preflight | Authenticates, validates config, finds the binding and the route, and checks the access principal, all from the head. A denial here is `deny` and nothing is sent. A route that needs no body (a passthrough route without `output`) answers `continue_without_body`. A route that needs the body (a governed action, or an `output` check) asks for it with `inspect` → `whole_body`, with `max_body_bytes` = min(the offered `max_whole_body_bytes`, the adapter's own limit). |
+| Request body | `begin` carries the head being forwarded. It must equal the preflight head, because the adapter makes no preflight mutations; a header changed in between is denied (`metamynd_request_rejected`). `whole_body` must fit the selected limit and carry no trailers. The decision then runs on the complete body: `whole_body_result` (`unchanged`, with `x-magp-request`) or `deny`. |
+| Body not on offer | When the preflight offers no WHOLE_BODY (content-encoded, longer than the limit, or a binding with no body modes), a route that needs the body is denied: `metamynd_body_uninspectable`, or `metamynd_output_uncheckable` for an output-only route. Nothing is let through uninspected. |
+| Response | Unchanged from §4.2a, in the new messages: `continue_without_body` replaces `skip`, `inspect` → `whole_body` replaces `WHOLE_BODY_BYTES`, and `block_delivery` keeps its name. A bodyless answer (`unavailable_body_modes` reason `BODYLESS`) is released; one that cannot be read whole is withheld. |
+
+The adapter never selects DUPLEX (the old `STREAM_BYTES`): each of its checks needs the complete body. Out-of-order events (a DUPLEX `input_chunk`, a body before `begin`, a second preflight) fail closed with `metamynd_internal_error`. The output and access checks (`agentsafe-http-gateway/output-filter` and `/access-context`) take a complete body, and WHOLE_BODY hands them one before the request is forwarded or the response committed. So no package change was needed for the port.
+
+**Traffic the middleware cannot inspect.** Connections to `tls: skip` endpoints, h2c, unsupported tunnels, raw TCP and SQL passthrough never reach middleware. With `on_error: fail_closed`, OpenShell refuses any such connection the `metamynd` entry selects. The gateway rejects a `fail_closed` entry that can select a `tls: skip` endpoint. The decision for every other host is the same: a POC sandbox has no uninspectable endpoint at all. `tools/policy-lint.sh` fails on `tls: skip`, `protocol: tcp` and any `fail_open` in the effective policy, and CI runs it on the M2 and M3 policies. HTTP hooks always fail closed: the gateway rejects `on_error: fail_open` for this service, and the lint requires `fail_closed` on the adapter's entry.
 | `escalation` (stretch) | Stores `(sandbox_id, payloadDigest)` → `escalationId`. When an identical request is retried, it polls the escalation status and uses the approved `authorizationId` (§5.4). |
 
 The adapter holds no upstream API credential and no MetaMynd session. Its only authority is reaching the signer sockets. That makes it the most sensitive process in the system: it runs as a dedicated user, and the socket ACLs admit only that user.
@@ -217,7 +232,7 @@ Any route, governed or read-only, may carry `access`. It is the same check as `r
 
 - **Principal.** It is either fixed in the route (`{ "tenantId": "…", "userId": "…" }`) or `"binding"`. With `"binding"`, it is the tenant and user the operator recorded when binding the sandbox (`bindings.mjs bind … --tenant T --user U`, stored as `accessPrincipal`). It never comes from the sandbox's request.
 - **Request stage.** A sandbox with no principal for the route is denied with `metamynd_access_principal_unavailable`, and nothing is sent.
-- **Response stage.** A 2xx answer is inspected in `WHOLE_BODY_BYTES` mode. Delivery is blocked with `metamynd_access_context_mismatch` when any named field holds another tenant or user. It is blocked with `metamynd_access_context_uncheckable` when:
+- **Response stage.** A 2xx answer is inspected in `WHOLE_BODY` mode. Delivery is blocked with `metamynd_access_context_mismatch` when any named field holds another tenant or user. It is blocked with `metamynd_access_context_uncheckable` when:
   - a field is missing;
   - a value is not a string or number;
   - the body is not strict JSON;
@@ -282,7 +297,8 @@ Codes the adapter generates itself:
 | No route matched | `metamynd_route_not_allowed` |
 | Unknown, revoked or stale binding | `metamynd_binding_unknown` |
 | JWT invalid, or JWT sandbox differs from the context | `metamynd_caller_unauthenticated` |
-| Encoding, content-type, size, parse or field violation | `metamynd_request_rejected` |
+| Encoding, content-type, size, parse or field violation; a header changed after preflight; request trailers | `metamynd_request_rejected` |
+| A route that needs the body, but OpenShell offers no whole body (encoded, over the limit), or the body exceeds the selected limit | `metamynd_body_uninspectable` |
 | Signer unreachable or refused | `metamynd_signer_unavailable` |
 | Gate timeout, 5xx or response without a verdict shape | `metamynd_unavailable` |
 | MetaMynd escalate | `metamynd_escalation_pending` |
@@ -329,12 +345,15 @@ sequenceDiagram
   participant API as Mock API
   Ag->>Sv: POST /purchase-requests {amount:100, currency:MYR, merchant:OfficeMart}<br/>Authorization: Bearer <placeholder>
   Sv->>Sv: L4 policy, TLS, Host check, L7 enforce rules
-  Sv->>Ad: EvaluateHttpRequest(ctx{request_id, sandbox_id}, target, headers, body) + JWT
-  Ad->>Ad: verify JWT, check jwt.sandbox_id == ctx.sandbox_id, binding, route, canonicalise
+  Sv->>Ad: EvaluateHttpRequestHook preflight(ctx{request_id, sandbox_id}, target, headers) + JWT
+  Ad->>Ad: verify JWT, check jwt.sandbox_id == ctx.sandbox_id, binding, route
+  Ad-->>Sv: inspect(whole_body)
+  Sv->>Ad: begin(headers), whole_body(body)
+  Ad->>Ad: canonicalise
   Ad->>Sg: sign-authorize / sign-envelope / sign-payload
   Ad->>MM: POST /policy/mandate/authorize (signed, trace{workflowId=sandbox_id, parentActionId=request_id})
   MM-->>Ad: 200 {decision: allow, authorizationId, eventId}
-  Ad-->>Sv: ALLOW + write x-magp-request
+  Ad-->>Sv: whole_body_result(unchanged) + write x-magp-request
   Sv->>Sv: substitute credential placeholder
   Sv->>PG: POST /purchase-requests + x-magp-request + Authorization
   PG->>PG: verify signature, context signature, payload digest, bundle policy
@@ -343,8 +362,8 @@ sequenceDiagram
   API-->>PG: 201
   PG->>MM: capture
   PG-->>Sv: 201
-  Sv->>Ad: HttpResponsePreReturn preflight(status 201)
-  Ad-->>Sv: skip
+  Sv->>Ad: EvaluateHttpResponseHook preflight(status 201)
+  Ad-->>Sv: continue_without_body
   Sv-->>Ag: 201
 ```
 

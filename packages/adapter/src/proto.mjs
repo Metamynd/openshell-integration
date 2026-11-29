@@ -32,6 +32,8 @@ export function loadMiddlewareProto() {
   const root = grpc.loadPackageDefinition(definition);
   return {
     SupervisorMiddleware: service(root, 'openshell.middleware.v1.SupervisorMiddleware'),
+    HttpHooks: service(root, 'openshell.middleware.v1.HttpHooks'),
+    // Legacy (removed in OpenShell 0.2.0); loaded only so tests can assert the adapter no longer serves it.
     HttpResponsePreReturn: service(root, 'openshell.middleware.v1.HttpResponsePreReturn'),
   };
 }
