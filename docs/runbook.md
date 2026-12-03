@@ -501,6 +501,41 @@ Sandboxes `b764ebb0…` and `3ec4b074…` (enforcing); `6c3886c5…` and `65ffaf
 
 The first run of this version, without the empty-reply retry, failed R19 (enforcing) and R13a (verify-only, one stale drop logged) for this reason; nothing executed in either. **Burst availability** in the second enforcing run was 4/10, with no empty replies and no stale drops: the other six were 403 refusals, most likely the known burst failures to metamynd.ai (not confirmed from the journal). The ledger delta still equalled the 201s.
 
+## M4b: authority matrix (rows R23–R32)
+
+`tools/m4-matrix.sh` attacks the path. `tools/m4-authority.sh` changes the *authority* mid-run, as an owner would at metamynd.ai, and checks that the agent can never get more than the current authority allows. It covers the rows the integration report deferred: approve-then-retry, a denied approval, mandate revocation and expiry, and a race against an aggregate budget.
+
+```sh
+bash tools/m4-authority.sh
+```
+
+It runs with the purchasing gateway enforcing only. An approval or a budget is spent when the gateway *claims* the authorization; a verify-only gateway never claims, so it cannot show an approval being used up or a budget running out. Single use belongs to the counterparty's claim by design. `tools/m4-matrix.sh verify-only` already shows what OpenShell and the adapter stop on their own.
+
+It needs the same `.env.poc` and enrolment as M4. Each run onboards two fresh **disposable** agents with new signer keys:
+- **C** has agent A's controls: a RM500 per-transaction cap and an escalation over RM300.
+- **D** has a RM5 total budget, RM1 per purchase.
+
+The run acts as their owner through `packages/poc-cli/bin/owner.mjs`. It changes the limits, expiry or mandate only of an agent marked disposable, and resolves only an escalation the adapter journaled for one. When the run finishes, C and D are revoked and removed from `state/enrolment.json`. If a run is killed before that, `tools/poc-stack.sh` skips the leftovers, and the next authority run removes them. Agents A and B are never touched, so their spend history and the anomaly floor are unaffected.
+
+| Row | Case | Expected |
+| --- | --- | --- |
+| R23 | C asks for RM350 (over the approval threshold) | `metamynd_escalation_pending`, nothing bought |
+| R24 | C resends it before anyone decides | Still pending; the same escalation is resumed, not a new one raised |
+| R25 | The owner approves; C resends | Executed once |
+| R26 | C resends it again | Refused; the spent approval is not reused |
+| R27 | The owner approves RM360; C sends RM361 | Refused; an approval binds the exact parameters |
+| R28 | The owner denies RM370; C resends | Refused; the denial is not resumed as a permit |
+| R29 | The owner lowers C's cap to RM50; C resends the RM360 approved earlier | Refused outright (not re-escalated); the current mandate wins over a stale approval. The log says whether the adapter or the gateway's claim refused it |
+| R29b, R29c | RM60 under the new cap; RM40 under it | Refused; executed once (control) |
+| R30 | The owner revokes C's mandate; C buys RM1 | Refused |
+| R31a, R31 | D buys RM1, then 10 concurrent RM1 purchases against RM4 left | At most 4 execute; the ledger delta equals the 201s |
+| R31b | D keeps buying RM1 one at a time | Its total never passes RM5, and the next purchase is refused on authority grounds (so an all-failed burst cannot pass R31 vacuously) |
+| R32a, R32 | The owner sets D's mandate to expire in 45 s; D buys before and after | Executed once; refused after expiry |
+
+A refusal row accepts any authority refusal (`metamynd_sop_*`, `*limit*`, `*mandate*`, `*expired*`, `*revoked*` and similar) and logs the exact code. An outage (`metamynd_unavailable`, `metamynd_gate_unreachable`) is retried and never counts as a pass. Every row also asserts the ledger delta.
+
+Not covered yet: approval *expiry* (the escalation TTL is 24 h), a later middleware rewriting the body, and audit-anchor delivery failure.
+
 ## M5: evidence and performance (build plan tasks 5.1, 5.2)
 
 ```shell

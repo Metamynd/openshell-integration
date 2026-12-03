@@ -26,12 +26,21 @@ export const AGENTS = /** @type {const} */ ([
   { key: 'B', signer: 'agentB', body: { name: 'POC Agent B (PaperCo)', scope: SCOPE, network: 'testnet', currency: 'MYR', maxAmount: 20000, perTxnMax: 200, merchants: ['PaperCo'], requirePayloadBinding: true } },
 ]);
 
+// Disposable agents for the authority matrix (tools/m4-authority.sh). Each run onboards them afresh, changes their
+// mandates (limits, expiry, revocation) and leaves them revoked, so they never share history with A and B, and the
+// spend-anomaly floor never sees their test amounts. C has A's controls (RM500 cap, escalation over RM300) for the
+// approval, policy-change and revocation rows. D has a RM5 budget for the aggregate-cap race and the expiry rows.
+export const DISPOSABLE_AGENTS = /** @type {const} */ ({
+  C: { key: 'C', signer: 'agentC', body: { name: 'POC Agent C (authority matrix)', scope: SCOPE, network: 'testnet', currency: 'MYR', maxAmount: 5000, perTxnMax: 500, merchants: ['OfficeMart'], requirePayloadBinding: true, sop: { ...AGENT_A_SOP, title: 'POC Agent C controls' } } },
+  D: { key: 'D', signer: 'agentD', body: { name: 'POC Agent D (authority matrix)', scope: SCOPE, network: 'testnet', currency: 'MYR', maxAmount: 5, perTxnMax: 1, merchants: ['OfficeMart'], requirePayloadBinding: true } },
+});
+
 /** @param {string} name */
 export const signerDir = (name) => `state/signers/${name}`;
 /** @param {string} key */
 export const agentConfigPath = (key) => `state/agents/${key}.json`;
 
-/** @returns {{ agents: Record<string, { agentDid: string, identityId: string, keyVerified: boolean, signer: string }>, serviceDid?: string, counterpartyId?: string, policyPublicKey?: string, apiBase?: string }} */
+/** @returns {{ agents: Record<string, { agentDid: string, identityId: string, keyVerified: boolean, signer: string, policyId?: string | null, disposable?: boolean }>, serviceDid?: string, counterpartyId?: string, policyPublicKey?: string, apiBase?: string }} */
 export function loadState() {
   return existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : { agents: {} };
 }
