@@ -5,7 +5,7 @@
 #  2. agents A and B are onboarded as BYOK testnet agents with their mandates (and A's SOP)
 #     and prove key possession;
 #  3. the gateway's did:key is registered as the tenant's trusted counterparty, with the
-#     gateway signer's signed acceptance (needs @metamynd/agentsafe-signer 0.24.0+).
+#     gateway signer's signed acceptance (@metamynd/agentsafe-signer 0.24.0+, pinned here).
 # Needs .env.poc with MM_USERNAME, MM_PASSWORD and AGENTSAFE_SIGNER_PASSPHRASE.
 set -uo pipefail
 cd "$(dirname "$0")/.."
