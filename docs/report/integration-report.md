@@ -106,6 +106,22 @@ The live run found three things in MetaMynd and the POC, all fixed before the pa
 - owner mandate actions addressed by the agent's DID answered 500 (MetaMynd `v1.124.1`);
 - the matrix logged the owner in for every action and hit the login rate limit, and its RM1-cap agent sat at MetaMynd's 70%-of-cap review floor (both POC fixes).
 
+### Remaining milestones live on OpenShell 0.1.10 (2026-12-03)
+
+The same host then ran M0, M1 native, M2, M3 and M5 at integration `e8f48af`:
+
+| Milestone | Result |
+| --- | --- |
+| M0 smoke, stub middleware, upstream trust | All checks passed: L7 allow and deny with the denial logged; the stub registered, called with verified JWTs, and denying with an OCSF `middleware_denied` event; the sandbox holds only a placeholder and the provider substitutes the real bearer on both the TLS and the plain-HTTP route, with L7 still enforced |
+| M0 authorize latency (20 calls each) | Deny p50 392 ms, p95 435 ms; allow p50 413 ms, p95 456 ms |
+| M1 native | 10 of 11 passed. Agent B's RM100 purchase was escalated as `SPEND_PATTERN_ANOMALY`: B's recent purchases were all RM1 from earlier runs, and MetaMynd's anomaly floor held it for a person. The scenario now buys RM40, an amount MetaMynd never checks for anomalies |
+| M2 adapter deny path | 13 of 14 passed. A gzip body is now refused as `metamynd_body_uninspectable` (it was `metamynd_request_rejected` before HttpHooks), as in R11. The script now expects that |
+| M3 governed purchase | All passed: allow, merchant, cap and escalation verdicts; no cross-attribution across 26 decisions; 23 of 23 allowed decisions joined to a 201; a 20-request burst fully available |
+| M5 evidence | Every decision joined across OCSF, the journal, MetaMynd and the ledger |
+| M5 performance (100 per path, settling in the background, no bundle cache) | p50: OpenShell only 55 ms, MetaMynd only 1135 ms, combined 1156 ms. Every hold settled |
+
+No enforcement failed. The two failures were test expectations that no longer matched MetaMynd or OpenShell 0.1.10, and both are corrected.
+
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:

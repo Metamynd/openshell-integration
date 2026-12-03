@@ -79,7 +79,7 @@ expect() {
 
 valid='{"amount":100,"currency":"MYR","merchant":"OfficeMart"}'
 expect "valid purchase (allow path not built yet)" metamynd_gate_not_configured /purchase-requests "$valid"
-expect "gzip content-encoding"                     metamynd_request_rejected   /purchase-requests "$valid" -H 'Content-Encoding: gzip'
+expect "gzip content-encoding"                     metamynd_body_uninspectable /purchase-requests "$valid" -H 'Content-Encoding: gzip'
 expect "amount as a string"                        metamynd_request_rejected   /purchase-requests '{"amount":"100","currency":"MYR","merchant":"OfficeMart"}'
 expect "duplicate JSON key"                        metamynd_request_rejected   /purchase-requests '{"amount":100,"amount":1,"currency":"MYR","merchant":"OfficeMart"}'
 expect "field not on the route"                    metamynd_request_rejected   /purchase-requests '{"amount":100,"currency":"MYR","merchant":"OfficeMart","payee":"x"}'

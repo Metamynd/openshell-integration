@@ -255,6 +255,8 @@ The scenarios check allow, over-cap, wrong merchant, escalation over RM300, agen
 
 The RM350 scenario leaves an escalation in the tenant's review queue. It expires after 24 h.
 
+Agent B's own purchase is RM40, inside a quarter of its RM200 cap. MetaMynd never runs its spend-pattern anomaly check on an amount that small, so the result does not depend on B's history. Until 3 Dec 2026 it was RM100: once M3 and M5 had left B with a run of RM1 purchases, RM100 escalated as `SPEND_PATTERN_ANOMALY`. That was MetaMynd working as designed, not a fault.
+
 ### Result: 29 Sep 2026 on COO-JASIM-NB1 against metamynd.ai (M1 passed, spike S4 closed)
 
 Enrolment:
@@ -302,7 +304,7 @@ The real adapter (`packages/adapter/src/main.mjs`) is built with no MetaMynd all
 | Request | Expected `reason_code` |
 | --- | --- |
 | Valid RM100 OfficeMart purchase | `metamynd_gate_not_configured` (identity, binding, route and canonicalisation all passed) |
-| `Content-Encoding: gzip` | `metamynd_request_rejected` |
+| `Content-Encoding: gzip` | `metamynd_body_uninspectable` (`metamynd_request_rejected` before OpenShell v0.1.10) |
 | `amount` as a string | `metamynd_request_rejected` |
 | Duplicate JSON key | `metamynd_request_rejected` |
 | Field not in the route's `allowedFields` | `metamynd_request_rejected` |

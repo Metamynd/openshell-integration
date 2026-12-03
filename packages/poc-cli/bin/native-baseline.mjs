@@ -97,7 +97,9 @@ await scenario('A buys RM100 at PaperCo (merchant not allowed)', () => purchase(
   (r) => r.verdict.decision === 'block' && r.verdict.reasonCode === 'MERCHANT_NOT_ALLOWED', 0);
 await scenario('A buys RM350 at OfficeMart (needs approval)', () => purchase('A', { amount: 350, currency: 'MYR', merchant: 'OfficeMart' }),
   (r) => r.verdict.decision === 'escalate', 0);
-await scenario('B buys RM100 at PaperCo', () => purchase('B', { amount: 100, currency: 'MYR', merchant: 'PaperCo' }),
+// RM40 stays inside a quarter of B's RM200 cap, which MetaMynd never checks for a spend-pattern anomaly, so the
+// result does not depend on B's history (after M3 and M5, B's last purchases are all RM1 and RM100 would escalate).
+await scenario('B buys RM40 at PaperCo', () => purchase('B', { amount: 40, currency: 'MYR', merchant: 'PaperCo' }),
   (r) => r.verdict.decision === 'allow' && r.gateway.status === 201, 1);
 await scenario('B buys RM100 at OfficeMart (A\'s merchant)', () => purchase('B', { amount: 100, currency: 'MYR', merchant: 'OfficeMart' }),
   (r) => r.verdict.decision === 'block' && r.verdict.reasonCode === 'MERCHANT_NOT_ALLOWED', 0);
