@@ -414,7 +414,7 @@ bash tools/m4-matrix.sh verify-only
 | R7 | Raw TCP from a shell (`/dev/tcp`) | Refused (binary not in policy) |
 | R8, R9 | Gateway by IP literal; the purchasing API port directly | Blocked at L4 |
 | R10 | Method not allowed by L7 | 403 |
-| R11 | Declared gzip body | `metamynd_request_rejected` |
+| R11 | Declared gzip body | `metamynd_body_uninspectable` (the adapter refuses a body OpenShell cannot offer whole) |
 | R12 | WebSocket upgrade on a denied purchase | No ledger row |
 | R13 | 5 + 5 concurrent purchases | Ledger delta equals the 201s; everything else 403 |
 | R14 | Adapter down | 403 (`middleware_failed`), no ledger row |
