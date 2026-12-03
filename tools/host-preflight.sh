@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M0 host checks (build plan step 0.2, spike S1) for running OpenShell v0.1.10 under WSL2 (or a Linux VM).
+# M0 host checks (build plan step 0.2, spike S1) for running OpenShell v0.1.11 under WSL2 (or a Linux VM).
 # Prints one line per check and exits non-zero if any required check fails.
 set -uo pipefail
 
@@ -73,6 +73,6 @@ fi
 
 command -v openshell >/dev/null \
   && pass "openshell CLI: $(openshell --version 2>/dev/null | head -n1)" \
-  || warn "openshell CLI not installed yet (pin v0.1.10)"
+  || warn "openshell CLI not installed yet (pin v0.1.11)"
 
 exit $fail

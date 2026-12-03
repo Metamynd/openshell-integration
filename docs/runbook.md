@@ -26,7 +26,7 @@ The POC runs on **COO-JASIM-NB1**, in Windows 11 + WSL2 Ubuntu 24.04. The repo i
 2. Install OpenShell pinned to the tag:
 
    ```shell
-   curl -LsSf https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.10/install.sh | OPENSHELL_VERSION=v0.1.10 sh
+   curl -LsSf https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.11/install.sh | OPENSHELL_VERSION=v0.1.11 sh
    ```
 3. Run `openshell status`, which should report `Connected`, then `bash tools/host-preflight.sh`.
 
@@ -754,6 +754,16 @@ Evidence (`tools/m5-evidence.sh`): **6/6 decisions joined across all four source
 - **Settling an unclaimed hold needs the agent's or a registered counterparty's signature** (v1.79/v1.82). The packages sign their own settlements.
 
 The matrix, evidence and latency results above were recorded on the earlier versions. Rerun `tools/m4-matrix.sh verify-only`, `tools/m5-evidence.sh` and the `bundle-cache` latency run before relying on them for v1.83.0.
+## OpenShell v0.1.11 (3 Dec 2026)
+
+The pin moved from `v0.1.10` (`152c59d3`) to `v0.1.11` (`2b03ec2d`). Both middleware protos are byte-identical, so the adapter is unchanged; `proto/` is renamed to `proto/v0.1.11/` and `tools/sync-protos.sh --check` verifies it against the new commit. Release notes that touch this POC:
+- **Credential changes no longer close every open connection** (upstream #5361): open connections are re-checked against the new rules instead. This is probably the fix for the first-credential-use reload that dropped in-flight requests ([upstream draft 01](report/upstream/01-first-credential-reload-drops-inflight.md)). Until a live burst on a fresh sandbox confirms it, keep the warm-up request (R13a).
+- **Docker sandboxes run through a separate driver binary** that the gateway launches. `tools/lib/openshell.sh` writes no driver table, so `gateway.toml` needs no change.
+- **The CLI verifies each sandbox's SSH host key.** Sandboxes created after the upgrade publish one; restart any `openshell` process started before the upgrade.
+- **`sandbox create` retries for up to 60 s** when the gateway is busy, so a contended create is slower rather than failing.
+
+To upgrade a host, rerun the installer with `OPENSHELL_VERSION=v0.1.11` (see [Host](#host)), restart the `openshell-gateway` user service, and recreate any sandboxes. Every milestone was last run live on `v0.1.10`; rerun them on `v0.1.11` before relying on that release.
+
 ## Deploying to a systemd host
 
 A host that runs the adapter and the purchasing gateway as systemd services runs them from a plain copy of this repository. The Myrene rehearsal host is an example:

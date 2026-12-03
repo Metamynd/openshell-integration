@@ -11,8 +11,8 @@
     {
       "name": "metamynd-openshell-poc",
       "source": "./",
-      "description": "Run the MetaMynd and OpenShell (CNCF) proof of concept on OpenShell v0.1.10 HTTP hooks: a sandboxed purchase authorized by MetaMynd before it executes. For evaluation, not production.",
-      "version": "0.2.0",
+      "description": "Run the MetaMynd and OpenShell (CNCF) proof of concept on OpenShell v0.1.11 HTTP hooks: a sandboxed purchase authorized by MetaMynd before it executes. For evaluation, not production.",
+      "version": "0.2.1",
       "license": "MIT"
     }
   ]

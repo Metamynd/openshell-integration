@@ -2,8 +2,8 @@
   "_comment": "POC version pins. JSON; read by tools/sync-protos.sh and CI.",
   "openshell": {
     "repo": "https://github.com/ai-openshell/openshell",
-    "tag": "v0.1.10",
-    "commit": "152c59d3178039e3fbb4a5595f9fff7216a6be92",
+    "tag": "v0.1.11",
+    "commit": "2b03ec2d43c574ebe8df85426ddb7ceb98fc50c2",
     "protos": {
       "proto/extension.proto": "60f28ee9dc846d41152f4db7e82a439c78d024786efaceb464900d1d1ad129ad",
       "proto/supervisor_middleware.proto": "62716896a688dafce2b221624d6e603379226e09dfc78dfc3417f614d46cd559"
@@ -33,7 +33,7 @@
       "@metamynd/agentsafe-guard": "0.37.x",
       "@metamynd/agentsafe-http-gateway": "0.37.x",
       "@metamynd/agentsafe-mcp-guard": "0.35.x",
-      "@metamynd/agentsafe-signer": "0.23.x"
+      "@metamynd/agentsafe-signer": "0.24.x"
     }
   }
 }

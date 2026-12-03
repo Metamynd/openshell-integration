@@ -5,7 +5,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lock="$root/versions.lock"
-dest="$root/proto/v0.1.10"
+dest="$root/proto/v0.1.11"
 pin() { node -e "const l=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).openshell; console.log(eval(process.argv[2]))" "$lock" "$1"; }
 repo="$(pin l.repo)"
 commit="$(pin l.commit)"

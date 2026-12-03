@@ -10,7 +10,7 @@ This is a POC built on public, released extension points. It is not a claim of p
 
 ## Status
 
-The POC is complete through M5 on one host (recorded on OpenShell `v0.1.2`, now pinned to `v0.1.10`; metamynd.ai `v1.71.0`, latency re-measured on `v1.72.0`, WSL2). A governed purchase from an OpenShell sandbox:
+The POC is complete through M5 on one host (recorded on OpenShell `v0.1.2`, now pinned to `v0.1.11`, and every milestone rerun live on `v0.1.10` on 3 Dec 2026; metamynd.ai `v1.71.0`, latency re-measured on `v1.72.0`, WSL2). A governed purchase from an OpenShell sandbox:
 1. is authorized at metamynd.ai as the agent bound to that sandbox;
 2. has its credential substituted by OpenShell;
 3. is re-verified and settled by MetaMynd's purchasing gateway;
@@ -32,7 +32,7 @@ A 22-row adversarial matrix, including a second client and a check that no agent
 | [`packages/mock-purchasing/`](packages/mock-purchasing) | Idempotent mock purchasing API and ledger |
 | [`packages/poc-cli/`](packages/poc-cli) | Enrolment, native baseline, evidence joiner, latency client |
 | [`tools/`](tools) | Host preflight and one script per milestone (`m0-*` … `m5-*`, `m4-matrix.sh`, `poc-stack.sh`, `policy-lint.sh`) |
-| [`proto/v0.1.10/`](proto/v0.1.10), [`versions.lock`](versions.lock) | Vendored OpenShell middleware protos (Apache-2.0) and every version pin |
+| [`proto/v0.1.11/`](proto/v0.1.11), [`versions.lock`](versions.lock) | Vendored OpenShell middleware protos (Apache-2.0) and every version pin |
 
 ## Getting started
 
@@ -42,12 +42,13 @@ npm ci
 npm run check                  # lint, tsc --checkJs, node:test
 ```
 
-Then follow [`docs/runbook.md`](docs/runbook.md). It needs a MetaMynd tenant (`.env.poc`, gitignored) and an OpenShell `v0.1.10` gateway.
+Then follow [`docs/runbook.md`](docs/runbook.md). It needs a MetaMynd tenant (`.env.poc`, gitignored) and an OpenShell `v0.1.11` gateway.
 
 ## Versions
 
 | Plugin | OpenShell | Middleware API | Supervisor trust for the POC CA |
 | --- | --- | --- | --- |
+| `0.2.1` | `v0.1.11` (`2b03ec2d`) | `HttpHooks`, protos unchanged from `v0.1.10` | `[openshell.supervisor.network] additional_ca_bundle` |
 | `0.2.0` | `v0.1.10` (`152c59d3`) | `HttpHooks` (`openshell.supervisor-middleware.http-hooks`) | `[openshell.supervisor.network] additional_ca_bundle` |
 | `0.1.0` | `v0.1.2` (`6648bd0c`) | legacy `EvaluateHttpRequest` + `HttpResponsePreReturn` | derived image `local/openshell-supervisor:0.1.2-pca` |
 

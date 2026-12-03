@@ -4,7 +4,7 @@
 // ask MetaMynd (the `gate`). Every path that is not an explicit MetaMynd permit (or a
 // read-only passthrough route) is denied with a stable reason_code; errors never allow.
 //
-// OpenShell v0.1.10 HTTP hooks (proto/v0.1.10/supervisor_middleware.proto, `HttpHooks`): one bidirectional stream per
+// OpenShell v0.1.10 HTTP hooks (proto/v0.1.11/supervisor_middleware.proto, `HttpHooks`): one bidirectional stream per
 // request and per response. The adapter decides what it can from the head at preflight. A route that needs the body (a
 // governed action, or an output or access check) asks for it with WHOLE_BODY and decides on the complete body; a route
 // that does not continues without it. A body OpenShell cannot offer whole (encoded, over the limit) is refused on a route

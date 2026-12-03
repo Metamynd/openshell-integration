@@ -69,7 +69,7 @@ A Node.js 22 (ESM) gRPC server that implements two services from the pinned prot
 
 | Module | Responsibility |
 | --- | --- |
-| `server` | gRPC over TLS (`@grpc/grpc-js`, `@grpc/proto-loader` against `proto/v0.1.10/*.proto`). Message limit ≥ 4 MiB + 512 KiB. Graceful shutdown. |
+| `server` | gRPC over TLS (`@grpc/grpc-js`, `@grpc/proto-loader` against `proto/v0.1.11/*.proto`). Message limit ≥ 4 MiB + 512 KiB. Graceful shutdown. |
 | `describe` | Returns the manifest: `extension` `PeerMetadata` (protocol 1.x, capabilities `openshell.supervisor-middleware.contract` and `openshell.supervisor-middleware.http-hooks`, both supported and required), `expected_audience`, and two bindings: `HTTP_REQUEST/PRE_CREDENTIALS` and `HTTP_RESPONSE/PRE_RETURN`, each with `max_payload_bytes = 1 MiB`. It validates the gateway's `PeerMetadata` and rejects an unsupported major version or a peer that does not support HTTP hooks. |
 | `auth` | Verifies the gateway JWT on every RPC (§6.1). Returns an `AuthContext {callerKind, sandboxId, gatewayId}`. |
 | `config` | `ValidateConfig`: strict schema for the policy `config` Struct (§4.3). It rejects unknown keys. |

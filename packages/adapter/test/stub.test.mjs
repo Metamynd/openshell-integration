@@ -20,7 +20,7 @@ let hooks;
 const GATEWAY_META = {
   protocol_version: { major: 1, minor: 0 },
   implementation_name: 'openshell/gateway',
-  implementation_version: '0.1.10',
+  implementation_version: '0.1.11',
   supported_capabilities: [CONTRACT_CAPABILITY, HTTP_HOOKS_CAPABILITY],
   required_capabilities: [CONTRACT_CAPABILITY],
 };
@@ -67,7 +67,7 @@ function preflight(sandboxId) {
 /** @param {string} sandboxId @param {string} [auth] */
 const evaluate = (sandboxId, auth) => requestHook(hooks, preflight(sandboxId), auth);
 
-test('Describe returns a manifest the v0.1.10 gateway accepts', async () => {
+test('Describe returns a manifest the v0.1.11 gateway accepts', async () => {
   const res = await call('Describe', { gateway: GATEWAY_META }, meta(mintToken(keys.privateKey)));
   assert.equal(res.expected_audience, AUDIENCE);
   assert.deepEqual(res.extension.protocol_version, { major: 1, minor: 0 });

@@ -7,7 +7,7 @@ description: >-
 # OpenShell integration
 
 {% hint style="warning" %}
-**Status: proof of concept.** The integration targets OpenShell `v0.1.10` and its HTTP hooks; the POC results below were recorded on `v0.1.2`. The supervisor-middleware API is still a research preview. Pin versions, and expect the API to change. This is MetaMynd's integration with open-source OpenShell, now a CNCF project. It is not an OpenShell, CNCF or NVIDIA product, partnership or endorsement.
+**Status: proof of concept.** The integration targets OpenShell `v0.1.11` and its HTTP hooks (introduced in `v0.1.10`; the protos are unchanged). The POC results below were recorded on `v0.1.2`, and every milestone was rerun live on `v0.1.10` on 3 Dec 2026. The supervisor-middleware API is still a research preview. Pin versions, and expect the API to change. This is MetaMynd's integration with open-source OpenShell, now a CNCF project. It is not an OpenShell, CNCF or NVIDIA product, partnership or endorsement.
 {% endhint %}
 
 ## What it does
@@ -109,7 +109,7 @@ The policy-bundle cache is opt-in (`GW_BUNDLE_TTL_MS`). It removes one round tri
 ## Requirements
 
 * **A Linux host, or Windows with WSL2,** with systemd, kernel 6.2 or later with Landlock ABI 3, seccomp and Docker 28 or later. OpenShell's Windows support (WSL2) is experimental.
-* **OpenShell `v0.1.10`,** pinned. Install it from the tagged installer (`https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.10/install.sh`). The adapter requires the `openshell.supervisor-middleware.http-hooks` capability, so it and an older gateway refuse each other at `Describe`. The POC CA is trusted through `[openshell.supervisor.network] additional_ca_bundle`; no custom supervisor image is needed.
+* **OpenShell `v0.1.11`,** pinned. Install it from the tagged installer (`https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.11/install.sh`). The adapter requires the `openshell.supervisor-middleware.http-hooks` capability, so it and an older gateway refuse each other at `Describe`. The POC CA is trusted through `[openshell.supervisor.network] additional_ca_bundle`; no custom supervisor image is needed.
 * **Node.js 22 or later.**
 * **A MetaMynd tenant** with a verified principal, enrolled agents and mandates.
 * **MetaMynd packages:** `@metamynd/agentsafe-guard` 0.28.4+, `@metamynd/agentsafe-http-gateway` 0.25.1+, `@metamynd/agentsafe-mcp-guard` 0.26.1+, `@metamynd/agentsafe-signer` 0.20.1+ (MetaMynd `v1.83.0`). Gateways on these versions must name the agents they act for and their owner principal.
@@ -307,7 +307,7 @@ A request that differs in any field is a new request.
 * **The adapter holds signing authority for every bound agent.** The evidence therefore proves that *OpenShell saw this request leave sandbox S, and S's bound agent is authorised for it*, not the agent's intent. Protect the adapter's OS user accordingly.
 * **One agent per sandbox.** OpenShell has no per-agent identity inside a sandbox.
 * **One inspected route proves only that route.** Uninspected paths, such as `tls: skip`, raw TCP and WebSocket frames, are outside its coverage.
-* **Known OpenShell `v0.1.2` behaviour** (observed in the POC runs; not yet re-checked on `v0.1.10`):
+* **Known OpenShell `v0.1.2` behaviour** (observed in the POC runs; the first item is probably fixed in `v0.1.11`, which no longer closes open connections on a credential change, but this has not been checked live yet):
   * a sandbox's first use of a credential, or a new program using it, triggers a reload that drops in-flight requests with an empty reply (fail-closed; warm each sandbox and program once);
   * middleware log events carry no request ID;
   * the response hook does not fire when the upstream fails, so settlement lives at the API gateway.
@@ -318,7 +318,7 @@ A request that differs in any field is a new request.
 
 | Component | Version |
 | --- | --- |
-| OpenShell | `v0.1.2` (`6648bd0c`) for the recorded runs; pinned to `v0.1.10` (`152c59d3`, HTTP hooks) since plugin `0.2.0` |
+| OpenShell | `v0.1.2` (`6648bd0c`) for the recorded runs; pinned to `v0.1.10` (`152c59d3`, HTTP hooks) since plugin `0.2.0`, and to `v0.1.11` (`2b03ec2d`, same protos) since plugin `0.2.1` |
 | MetaMynd | `metamynd.ai` `v1.71.0`–`v1.74.0` (benchmarks and matrix); SDKs since moved to `v1.83.0` |
 | `agentsafe-guard` / `agentsafe-mcp-guard` / `agentsafe-http-gateway` / `agentsafe-signer` | tested on 0.17.1 / 0.17.2 / 0.16.1 / 0.19.1 and 0.18.0 / 0.18.0 / 0.17.0; now pinned to 0.28.4 / 0.26.1 / 0.25.1 / 0.20.1 |
 | Host | Windows 11 + WSL2 Ubuntu 24.04, kernel 6.18, Docker 29.8, Node 24 |
