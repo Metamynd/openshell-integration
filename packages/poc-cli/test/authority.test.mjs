@@ -62,7 +62,8 @@ test('disposable agents never share a key or signer with A and B, and D can affo
     assert.ok(!signers.has(d.signer), `${d.signer} clashes with a persistent agent`);
   }
   assert.equal(DISPOSABLE_AGENTS.D.body.maxAmount, 5);
-  assert.equal(DISPOSABLE_AGENTS.D.body.perTxnMax, 1);
+  // RM1 must stay under MetaMynd's default high-risk floor (70% of the per-transaction cap), or every purchase is held.
+  assert.ok(1 < 0.7 * DISPOSABLE_AGENTS.D.body.perTxnMax);
   const approval = /** @type {any} */ (DISPOSABLE_AGENTS.C.body.sop.documentJson.molecules.find((m) => m.id === 'approval-over-300'));
   assert.equal(approval?.decision, 'escalate');
   assert.equal(approval?.atoms[0].config.limit, 300);

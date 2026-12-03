@@ -144,10 +144,11 @@ async function enrolDisposable(key, runLabel) {
   const state = loadState();
   if (!state.serviceDid || !state.counterpartyId) throw new Error('no purchasing-gateway counterparty in state/enrolment.json; run: bash tools/m1-enrol.sh');
   const api = createApi();
-  await api.login(MM_USERNAME, MM_PASSWORD);
+  // The shared owner session (src/api.mjs ownerSession): C, D and the owner actions of one run log in once.
+  const { authed } = await api.ownerSession(MM_USERNAME, MM_PASSWORD);
   delete state.agents[key];
   writePrivateJson(STATE, state);
-  await onboard(api, state, { ...def, body: { ...def.body, name: `${def.body.name} ${runLabel}` } }, { disposable: true });
+  await onboard({ ...api, call: authed }, state, { ...def, body: { ...def.body, name: `${def.body.name} ${runLabel}` } }, { disposable: true });
 }
 
 /** @param {ReturnType<typeof createApi>} api @param {string} signer @param {string} identityId @param {string} challenge */

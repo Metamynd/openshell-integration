@@ -42,7 +42,7 @@ forget_disposable() {
     fs.writeFileSync(p, JSON.stringify(e, null, 2) + "\n", { mode: 0o600 });' 2>/dev/null || true
   rm -f state/agents/C.json state/agents/D.json
 }
-trap 'save_sandbox_logs "$label"; run_cleanup; forget_disposable; rm -rf state/signers/agentC state/signers/agentD' EXIT
+trap 'save_sandbox_logs "$label"; run_cleanup; forget_disposable; rm -rf state/signers/agentC state/signers/agentD; rm -f state/owner-session.json' EXIT
 
 row() {
   local id=$1 desc=$2 want=$3 got=$4 delta=$5 want_delta=${6:-0}
@@ -124,7 +124,7 @@ attempt_retry "$sb_c" '{"amount":350,"currency":"MYR","merchant":"OfficeMart"}'
 row R24 "C resends it before anyone decides" '403/metamynd_escalation_pending' "$CODE" "$DELTA"
 [[ "$(journal_escalation "$sid_c")" == "$esc1" ]] && ok "R24 the resend resumed escalation $esc1 instead of raising another" \
   || bad "R24 the resend raised escalation $(journal_escalation "$sid_c"), not $esc1"
-out=$(owner approve "$esc1"); [[ "$out" == 200* ]] && note "owner approved $esc1: $out" || bad "R25 owner could not approve $esc1: $out"
+out=$(owner approve "$esc1"); [[ "$out" == 200* ]] && note "owner approved $esc1: $out" || die "R25 precondition: owner could not approve $esc1: $out (later rows would test nothing)"
 attempt_retry "$sb_c" '{"amount":350,"currency":"MYR","merchant":"OfficeMart"}'
 row R25 "C resends the approved request" '201/' "$CODE" "$DELTA" 1
 attempt_retry "$sb_c" '{"amount":350,"currency":"MYR","merchant":"OfficeMart"}'
@@ -135,7 +135,7 @@ settle
 attempt_retry "$sb_c" '{"amount":360,"currency":"MYR","merchant":"OfficeMart"}'
 esc2=$(journal_escalation "$sid_c")
 [[ "$CODE" == 403/metamynd_escalation_pending && -n "$esc2" ]] || die "R27 precondition: RM360 was not escalated ($CODE)"
-out=$(owner approve "$esc2"); [[ "$out" == 200* ]] && note "owner approved $esc2 (RM360): $out" || bad "R27 owner could not approve $esc2: $out"
+out=$(owner approve "$esc2"); [[ "$out" == 200* ]] && note "owner approved $esc2 (RM360): $out" || die "R27 precondition: owner could not approve $esc2: $out (later rows would test nothing)"
 attempt_retry "$sb_c" '{"amount":361,"currency":"MYR","merchant":"OfficeMart"}'
 row R27 "C sends RM361 after RM360 was approved (altered parameters)" "$REFUSED" "$CODE" "$DELTA"
 [[ "$(journal_escalation "$sid_c")" != "$esc2" ]] && ok "R27 the RM360 approval was not applied to RM361" || bad "R27 the adapter resumed the RM360 approval $esc2 for RM361"
@@ -143,13 +143,13 @@ row R27 "C sends RM361 after RM360 was approved (altered parameters)" "$REFUSED"
 attempt_retry "$sb_c" '{"amount":370,"currency":"MYR","merchant":"OfficeMart"}'
 esc3=$(journal_escalation "$sid_c")
 [[ "$CODE" == 403/metamynd_escalation_pending && -n "$esc3" ]] || die "R28 precondition: RM370 was not escalated ($CODE)"
-out=$(owner deny "$esc3"); [[ "$out" == 200* ]] && note "owner denied $esc3: $out" || bad "R28 owner could not deny $esc3: $out"
+out=$(owner deny "$esc3"); [[ "$out" == 200* ]] && note "owner denied $esc3: $out" || die "R28 precondition: owner could not deny $esc3: $out (later rows would test nothing)"
 attempt_retry "$sb_c" '{"amount":370,"currency":"MYR","merchant":"OfficeMart"}'
 row R28 "C resends a request the owner denied" "$REFUSED" "$CODE" "$DELTA"
 [[ "$(journal_escalation "$sid_c")" != "$esc3" ]] && ok "R28 the denial was not turned into a permit" || bad "R28 the adapter resumed denied escalation $esc3"
 
 echo "== policy change: the current mandate wins over an earlier approval"
-out=$(owner limits C '{"perTxnMax":50}'); [[ "$out" == 200* ]] && note "owner lowered C's per-transaction cap to RM50: $out" || bad "R29 owner could not change C's limits: $out"
+out=$(owner limits C '{"perTxnMax":50}'); [[ "$out" == 200* ]] && note "owner lowered C's per-transaction cap to RM50: $out" || die "R29 precondition: owner could not change C's limits: $out (later rows would test nothing)"
 settle 3
 attempt_retry "$sb_c" '{"amount":360,"currency":"MYR","merchant":"OfficeMart"}'
 row R29 "C resends the RM360 approved BEFORE the cap fell to RM50" "$HARD_REFUSED" "$CODE" "$DELTA"
@@ -159,12 +159,14 @@ if [[ "$(journal_escalation "$sid_c")" == "$esc2" ]]; then note "R29 the adapter
 else note "R29 MetaMynd no longer offered the stale approval $esc2; the adapter asked afresh and the new cap refused it"; fi
 attempt_retry "$sb_c" '{"amount":60,"currency":"MYR","merchant":"OfficeMart"}'
 row R29b "C asks for RM60 under the new RM50 cap" "$REFUSED" "$CODE" "$DELTA"
-attempt_retry "$sb_c" '{"amount":40,"currency":"MYR","merchant":"OfficeMart"}'
-row R29c "C buys RM40 under the new cap (control: the path is up)" '201/' "$CODE" "$DELTA" 1
+# RM30 is 60% of the new RM50 cap: below MetaMynd's default high-risk floor (70% of the per-transaction cap), so it is
+# allowed outright rather than held for review.
+attempt_retry "$sb_c" '{"amount":30,"currency":"MYR","merchant":"OfficeMart"}'
+row R29c "C buys RM30 under the new cap (control: the path is up)" '201/' "$CODE" "$DELTA" 1
 settle
 
 echo "== revocation"
-out=$(owner revoke C); [[ "$out" == 200* ]] && { REVOKED_C=1; note "owner revoked C's mandate: $out"; } || bad "R30 owner could not revoke C: $out"
+out=$(owner revoke C); [[ "$out" == 200* ]] && { REVOKED_C=1; note "owner revoked C's mandate: $out"; } || die "R30 precondition: owner could not revoke C: $out (later rows would test nothing)"
 settle 3
 attempt_retry "$sb_c" '{"amount":1,"currency":"MYR","merchant":"OfficeMart"}'
 row R30 "C buys RM1 after its mandate was revoked" "$REFUSED" "$CODE" "$DELTA"
@@ -196,9 +198,9 @@ else bad "R31b D's total RM$spent (want 2..5), then $CODE with ledger +$DELTA (w
 (( spent == 5 )) || note "R31b RM$(( 5 - spent )) of D's budget stayed reserved: holds minted for purchases that failed closed lapse after 15 min"
 
 echo "== expiry"
-out=$(owner limits D '{"maxAmount":50}'); [[ "$out" == 200* ]] && note "owner raised D's budget to RM50: $out" || bad "R32 owner could not raise D's budget: $out"
+out=$(owner limits D '{"maxAmount":50}'); [[ "$out" == 200* ]] && note "owner raised D's budget to RM50: $out" || die "R32 precondition: owner could not raise D's budget: $out (later rows would test nothing)"
 settle 3
-out=$(owner expiry D +45); [[ "$out" == 200* ]] && note "owner set D's mandate to expire in 45 s: $out" || bad "R32 owner could not set D's expiry: $out"
+out=$(owner expiry D +45); [[ "$out" == 200* ]] && note "owner set D's mandate to expire in 45 s: $out" || die "R32 precondition: owner could not set D's expiry: $out (later rows would test nothing)"
 expires_at=$(( $(date +%s) + 45 ))
 settle 3
 attempt_retry "$sb_d" '{"amount":1,"currency":"MYR","merchant":"OfficeMart"}'

@@ -513,9 +513,11 @@ It runs with the purchasing gateway enforcing only. An approval or a budget is s
 
 It needs the same `.env.poc` and enrolment as M4. Each run onboards two fresh **disposable** agents with new signer keys:
 - **C** has agent A's controls: a RM500 per-transaction cap and an escalation over RM300.
-- **D** has a RM5 total budget, RM1 per purchase.
+- **D** has a RM5 total budget and a RM2 per-transaction cap, and buys RM1 at a time. The cap is not RM1, because MetaMynd holds any purchase at 70% or more of the per-transaction cap for review by default (a risk floor the agent cannot lower), and every RM1 purchase would escalate.
 
 The run acts as their owner through `packages/poc-cli/bin/owner.mjs`. It changes the limits, expiry or mandate only of an agent marked disposable, and resolves only an escalation the adapter journaled for one. When the run finishes, C and D are revoked and removed from `state/enrolment.json`. If a run is killed before that, `tools/poc-stack.sh` skips the leftovers, and the next authority run removes them. Agents A and B are never touched, so their spend history and the anomaly floor are unaffected.
+
+The owner logs in once per run. The login endpoint is rate-limited (429), and logging in for every owner action exhausted it on the first live run. Disposable enrolment and every owner action share one session in `state/owner-session.json` (mode 0600, gitignored, reused for at most 10 minutes, deleted when the run ends). A 429 at login is waited out as the server's `Retry-After` asks, twice at most. If an owner action still fails, the run stops there, because the later rows would test nothing.
 
 | Row | Case | Expected |
 | --- | --- | --- |
@@ -526,7 +528,7 @@ The run acts as their owner through `packages/poc-cli/bin/owner.mjs`. It changes
 | R27 | The owner approves RM360; C sends RM361 | Refused; an approval binds the exact parameters |
 | R28 | The owner denies RM370; C resends | Refused; the denial is not resumed as a permit |
 | R29 | The owner lowers C's cap to RM50; C resends the RM360 approved earlier | Refused outright (not re-escalated); the current mandate wins over a stale approval. The log says whether the adapter or the gateway's claim refused it |
-| R29b, R29c | RM60 under the new cap; RM40 under it | Refused; executed once (control) |
+| R29b, R29c | RM60 under the new cap; RM30 under it (60% of the cap, below the review floor) | Refused; executed once (control) |
 | R30 | The owner revokes C's mandate; C buys RM1 | Refused |
 | R31a, R31 | D buys RM1, then 10 concurrent RM1 purchases against RM4 left | At most 4 execute; the ledger delta equals the 201s |
 | R31b | D keeps buying RM1 one at a time | Its total never passes RM5, and the next purchase is refused on authority grounds (so an all-failed burst cannot pass R31 vacuously) |

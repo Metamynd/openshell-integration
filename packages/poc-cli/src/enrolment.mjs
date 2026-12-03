@@ -32,7 +32,7 @@ export const AGENTS = /** @type {const} */ ([
 // approval, policy-change and revocation rows. D has a RM5 budget for the aggregate-cap race and the expiry rows.
 export const DISPOSABLE_AGENTS = /** @type {const} */ ({
   C: { key: 'C', signer: 'agentC', body: { name: 'POC Agent C (authority matrix)', scope: SCOPE, network: 'testnet', currency: 'MYR', maxAmount: 5000, perTxnMax: 500, merchants: ['OfficeMart'], requirePayloadBinding: true, sop: { ...AGENT_A_SOP, title: 'POC Agent C controls' } } },
-  D: { key: 'D', signer: 'agentD', body: { name: 'POC Agent D (authority matrix)', scope: SCOPE, network: 'testnet', currency: 'MYR', maxAmount: 5, perTxnMax: 1, merchants: ['OfficeMart'], requirePayloadBinding: true } },
+  D: { key: 'D', signer: 'agentD', body: { name: 'POC Agent D (authority matrix)', scope: SCOPE, network: 'testnet', currency: 'MYR', maxAmount: 5, perTxnMax: 2, merchants: ['OfficeMart'], requirePayloadBinding: true } },
 });
 
 /** @param {string} name */
