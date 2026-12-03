@@ -4,7 +4,8 @@
 #     generates its Ed25519 key (the key never leaves the daemon);
 #  2. agents A and B are onboarded as BYOK testnet agents with their mandates (and A's SOP)
 #     and prove key possession;
-#  3. the gateway's did:key is registered as the tenant's trusted counterparty.
+#  3. the gateway's did:key is registered as the tenant's trusted counterparty, with the
+#     gateway signer's signed acceptance (@metamynd/agentsafe-signer 0.24.0+, pinned here).
 # Needs .env.poc with MM_USERNAME, MM_PASSWORD and AGENTSAFE_SIGNER_PASSPHRASE.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -29,6 +30,9 @@ done
 echo "== onboarding, key proof, counterparty"
 start_signer agentA agent || exit 1
 start_signer agentB agent || exit 1
+# The gateway's signer signs its acceptance of the counterparty registration, so it runs as that DID.
+svc=$(node packages/poc-cli/bin/enrol.mjs gateway-did) || exit 1
+start_signer gw service "$svc" || exit 1
 node packages/poc-cli/bin/enrol.mjs enrol || exit 1
 
 echo "== summary"

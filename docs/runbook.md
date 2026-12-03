@@ -226,7 +226,7 @@ The script is idempotent:
   - **Agent A:** `office_supplies.purchase`, MYR, per transaction ≤ RM500, merchant `OfficeMart`, payload binding required. Its SOP blocks an unknown amount and anything over RM500, escalates over RM300, and escalates high risk.
   - **Agent B:** same scope, per transaction ≤ RM200, merchant `PaperCo`, with the default SOP.
 - The cumulative budget for each agent is RM20,000. It never resets, so it is sized for many runs.
-- It derives the gateway's `did:key` from its daemon key and registers it through `POST /policy/counterparties` for `OfficeMart` and `PaperCo`. **This switches the POC tenant to registered-counterparty-only claims.**
+- It derives the gateway's `did:key` from its daemon key and registers it through `POST /policy/counterparties` for `OfficeMart` and `PaperCo`. The issuer accepts a registration only with the service's signed acceptance (MAGP §8.7.6), so the script starts the gateway's signer as that DID, gets a challenge from `POST /policy/counterparties/challenge`, has the signer sign it (`sign-counterparty-accept`, `@metamynd/agentsafe-signer` 0.24.0 or later) and sends it as the registration's `proof`. **This switches the POC tenant to registered-counterparty-only claims.**
 
 The results go to `state/enrolment.json` and `state/agents/{A,B}.json`, both mode 0600 and gitignored.
 
@@ -414,7 +414,7 @@ bash tools/m4-matrix.sh verify-only
 | R7 | Raw TCP from a shell (`/dev/tcp`) | Refused (binary not in policy) |
 | R8, R9 | Gateway by IP literal; the purchasing API port directly | Blocked at L4 |
 | R10 | Method not allowed by L7 | 403 |
-| R11 | Declared gzip body | `metamynd_request_rejected` |
+| R11 | Declared gzip body | `metamynd_body_uninspectable` (the adapter refuses a body OpenShell cannot offer whole) |
 | R12 | WebSocket upgrade on a denied purchase | No ledger row |
 | R13 | 5 + 5 concurrent purchases | Ledger delta equals the 201s; everything else 403 |
 | R14 | Adapter down | 403 (`middleware_failed`), no ledger row |
@@ -500,6 +500,43 @@ Sandboxes `b764ebb0…` and `3ec4b074…` (enforcing); `6c3886c5…` and `65ffaf
 **Finding: a second binary's first credential use also triggers the reload.** Sandbox A had already used its credential from curl at R1. Python's first purchase then got an empty reply in 2 of 4 runs (both enforcing), with nothing executed. In the second of those runs, the script counted one stale-generation drop around it, and the retry executed exactly once. So the reload is at least per binary, not once per sandbox. A warm-up therefore has to cover every binary that will use the credential. Upstream draft 01 now includes this trigger.
 
 The first run of this version, without the empty-reply retry, failed R19 (enforcing) and R13a (verify-only, one stale drop logged) for this reason; nothing executed in either. **Burst availability** in the second enforcing run was 4/10, with no empty replies and no stale drops: the other six were 403 refusals, most likely the known burst failures to metamynd.ai (not confirmed from the journal). The ledger delta still equalled the 201s.
+
+## M4b: authority matrix (rows R23–R32)
+
+`tools/m4-matrix.sh` attacks the path. `tools/m4-authority.sh` changes the *authority* mid-run, as an owner would at metamynd.ai, and checks that the agent can never get more than the current authority allows. It covers the rows the integration report deferred: approve-then-retry, a denied approval, mandate revocation and expiry, and a race against an aggregate budget.
+
+```sh
+bash tools/m4-authority.sh
+```
+
+It runs with the purchasing gateway enforcing only. An approval or a budget is spent when the gateway *claims* the authorization; a verify-only gateway never claims, so it cannot show an approval being used up or a budget running out. Single use belongs to the counterparty's claim by design. `tools/m4-matrix.sh verify-only` already shows what OpenShell and the adapter stop on their own.
+
+It needs the same `.env.poc` and enrolment as M4. Each run onboards two fresh **disposable** agents with new signer keys:
+- **C** has agent A's controls: a RM500 per-transaction cap and an escalation over RM300.
+- **D** has a RM5 total budget and a RM2 per-transaction cap, and buys RM1 at a time. The cap is not RM1, because MetaMynd holds any purchase at 70% or more of the per-transaction cap for review by default (a risk floor the agent cannot lower), and every RM1 purchase would escalate.
+
+The run acts as their owner through `packages/poc-cli/bin/owner.mjs`. It changes the limits, expiry or mandate only of an agent marked disposable, and resolves only an escalation the adapter journaled for one. When the run finishes, C and D are revoked and removed from `state/enrolment.json`. If a run is killed before that, `tools/poc-stack.sh` skips the leftovers, and the next authority run removes them. Agents A and B are never touched, so their spend history and the anomaly floor are unaffected.
+
+The owner logs in once per run. The login endpoint is rate-limited (429), and logging in for every owner action exhausted it on the first live run. Disposable enrolment and every owner action share one session in `state/owner-session.json` (mode 0600, gitignored, reused for at most 10 minutes, deleted when the run ends). A 429 at login is waited out as the server's `Retry-After` asks, twice at most. If an owner action still fails, the run stops there, because the later rows would test nothing.
+
+| Row | Case | Expected |
+| --- | --- | --- |
+| R23 | C asks for RM350 (over the approval threshold) | `metamynd_escalation_pending`, nothing bought |
+| R24 | C resends it before anyone decides | Still pending; the same escalation is resumed, not a new one raised |
+| R25 | The owner approves; C resends | Executed once |
+| R26 | C resends it again | Refused; the spent approval is not reused |
+| R27 | The owner approves RM360; C sends RM361 | Refused; an approval binds the exact parameters |
+| R28 | The owner denies RM370; C resends | Refused; the denial is not resumed as a permit |
+| R29 | The owner lowers C's cap to RM50; C resends the RM360 approved earlier | Refused outright (not re-escalated); the current mandate wins over a stale approval. The log says whether the adapter or the gateway's claim refused it |
+| R29b, R29c | RM60 under the new cap; RM30 under it (60% of the cap, below the review floor) | Refused; executed once (control) |
+| R30 | The owner revokes C's mandate; C buys RM1 | Refused |
+| R31a, R31 | D buys RM1, then 10 concurrent RM1 purchases against RM4 left | At most 4 execute; the ledger delta equals the 201s |
+| R31b | D keeps buying RM1 one at a time | Its total never passes RM5, and the next purchase is refused on authority grounds (so an all-failed burst cannot pass R31 vacuously) |
+| R32a, R32 | The owner sets D's mandate to expire in 45 s; D buys before and after | Executed once; refused after expiry |
+
+A refusal row accepts any authority refusal (`metamynd_sop_*`, `*limit*`, `*mandate*`, `*expired*`, `*revoked*` and similar) and logs the exact code. An outage (`metamynd_unavailable`, `metamynd_gate_unreachable`) is retried and never counts as a pass. Every row also asserts the ledger delta.
+
+Not covered yet: approval *expiry* (the escalation TTL is 24 h), a later middleware rewriting the body, and audit-anchor delivery failure.
 
 ## M5: evidence and performance (build plan tasks 5.1, 5.2)
 

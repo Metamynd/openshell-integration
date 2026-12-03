@@ -82,6 +82,30 @@ flowchart LR
 
 **In verify-only mode the purchasing gateway performed no MetaMynd checks, and OpenShell plus the adapter alone blocked every attack.**
 
+### Live run on OpenShell 0.1.10 (2026-12-03)
+
+The whole suite ran again on a live OpenShell 0.1.10 host after the move to HttpHooks. The host was an Ubuntu 24.04 cloud VM with landlock ABI 4, docker 29 and node 22. MetaMynd was at `v1.124.1` and the integration at `9e9d478`. Every row passed:
+
+- **Enrolment (M1):** with `@metamynd/agentsafe-signer` 0.24.0, the purchasing gateway's daemon-held key signs its own acceptance of the counterparty registration.
+- **Attack matrix (M4), enforcing and verify-only:** R1–R22, plus R16 when enforcing, all passed. R11 now reports `metamynd_body_uninspectable`: since HttpHooks, the adapter refuses a body that OpenShell cannot offer whole.
+- **Authority matrix (M4b, enforcing):** R23–R32 all passed:
+
+| Row | Case | Result |
+| --- | --- | --- |
+| R23–R24 | RM350 over the RM300 approval threshold; resent before anyone decides | Held for a person; the resend resumed the same escalation |
+| R25–R26 | Owner approves; resent; resent again | Executed once; the spent approval was not reused |
+| R27 | RM361 after RM360 was approved | Held again; the approval was not applied to altered parameters |
+| R28 | Resent after the owner denied it | Held; the denial was not turned into a permit |
+| R29, R29b, R29c | Owner lowers the cap to RM50; the RM360 approved earlier is resent; RM60; RM30 | The owner was told the approval was released. RM360 and RM60 refused `metamynd_spend_limit_exceeded`; RM30 executed |
+| R30 | Purchase after the owner revoked the mandate | `metamynd_mandate_revoked` |
+| R31, R31b | RM5 budget: one purchase, then 10 concurrent RM1 purchases, then one at a time | 1 + 4 executed, ledger +5, the budget never exceeded; the next refused `metamynd_spend_limit_exceeded` |
+| R32a, R32 | Owner sets the mandate to expire in 45 s; a purchase before and after | Executed; then `metamynd_mandate_expired` |
+
+The live run found three things in MetaMynd and the POC, all fixed before the passing run:
+- the signer daemon could not sign a counterparty acceptance (`agentsafe-signer` 0.24.0, MetaMynd `v1.124.0`);
+- owner mandate actions addressed by the agent's DID answered 500 (MetaMynd `v1.124.1`);
+- the matrix logged the owner in for every action and hit the login rate limit, and its RM1-cap agent sat at MetaMynd's 70%-of-cap review floor (both POC fixes).
+
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:

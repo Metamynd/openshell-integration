@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start or stop the POC's MetaMynd side on this host:
-#   signer daemons (agents A and B, and the gateway's service key) bound to their DIDs,
+#   signer daemons (every verified agent in state/enrolment.json, and the gateway's service key) bound to their DIDs,
 #   the mock purchasing API on 127.0.0.1:18080 (ledger: state/purchasing-ledger.sqlite),
 #   the purchasing gateway on https://127.0.0.1:8443 (TLS: state/certs/server.pem).
 # Usage: bash tools/poc-stack.sh up|down|status
@@ -31,33 +31,46 @@ up() {
   [[ -f state/enrolment.json ]] || { echo "FAIL  no state/enrolment.json; run: bash tools/m1-enrol.sh"; return 1; }
   ensure_deps
   bash tools/gen-middleware-certs.sh >/dev/null || return 1
-  local did_a did_b svc policy_key
-  did_a=$(enrolment_field 'e.agents.A.agentDid') && did_b=$(enrolment_field 'e.agents.B.agentDid') \
-    && svc=$(enrolment_field 'e.serviceDid') && policy_key=$(enrolment_field 'e.policyPublicKey') \
-    || { echo "FAIL  state/enrolment.json is incomplete; re-run tools/m1-enrol.sh"; return 1; }
+  local svc policy_key
+  enrolment_field 'e.agents.A?.keyVerified && e.agents.B?.keyVerified' >/dev/null && svc=$(enrolment_field 'e.serviceDid') \
+    && policy_key=$(enrolment_field 'e.policyPublicKey') \
+    || { echo "FAIL  state/enrolment.json is incomplete (agents A and B must be onboarded and verified); re-run tools/m1-enrol.sh"; return 1; }
+  # The agents the stack acts for, as "<key> <signer> <did>" lines: A and B, plus the disposable agents C and D only when
+  # tools/m4-authority.sh asks for them (POC_INCLUDE_DISPOSABLE=1). Leftovers of an interrupted authority run are
+  # skipped otherwise: they may be revoked, and a revoked agent's policy bundle would fail the owner lookup below.
+  local agents
+  agents=$(POC_INCLUDE_DISPOSABLE=${POC_INCLUDE_DISPOSABLE:-0} enrolment_field 'Object.entries(e.agents).filter(([, a]) => a.keyVerified && (!a.disposable || process.env.POC_INCLUDE_DISPOSABLE === "1")).map(([k, a]) => [k, a.signer, a.agentDid].join(" ")).join("\n")') \
+    || { echo "FAIL  no verified agents in state/enrolment.json"; return 1; }
+  [[ "${POC_INCLUDE_DISPOSABLE:-0}" == 1 ]] || ! enrolment_field 'Object.values(e.agents).some((a) => a.disposable)' >/dev/null 2>&1 \
+    || echo "warn  skipping disposable agents left by an interrupted tools/m4-authority.sh run (it removes them on its next run)"
+  local dids
+  dids=$(awk '{print $3}' <<<"$agents")
 
-  # The gateway acts only for agents A and B, on behalf of the principal that owns them (agentsafe-mcp-guard >= 0.22.0
-  # refuses to start without both). The owner comes from the agents' signed policy bundles; both must agree.
+  # The gateway acts only for the enrolled agents, on behalf of the principal that owns them (agentsafe-mcp-guard
+  # >= 0.22.0 refuses to start without both). The owner comes from the agents' signed policy bundles; all must agree.
   local api owner
   api=${MM_API:-$(enrolment_field 'e.apiBase' 2>/dev/null)}; api=${api:-https://metamynd.ai/api/v1}; api=${api%/}
+  # shellcheck disable=SC2086
   owner=$(node -e '
-    const [api, a, b] = process.argv.slice(1);
+    const [api, ...dids] = process.argv.slice(1);
     const ownerOf = async (did) => {
       const r = await fetch(`${api}/policy/bundle/${encodeURIComponent(did)}`);
       const j = await r.json().catch(() => null);
       if (!r.ok || !j?.data?.ownerPrincipal) throw new Error(`no ownerPrincipal in the policy bundle of ${did} (HTTP ${r.status})`);
       return j.data.ownerPrincipal;
     };
-    Promise.all([ownerOf(a), ownerOf(b)]).then(([oa, ob]) => {
-      if (oa !== ob) throw new Error(`agents A and B have different owners (${oa} vs ${ob})`);
-      console.log(oa);
-    }).catch((e) => { console.error(e.message); process.exitCode = 1; });' "$api" "$did_a" "$did_b") \
+    Promise.all(dids.map(ownerOf)).then((owners) => {
+      if (new Set(owners).size !== 1) throw new Error(`the enrolled agents have different owners (${[...new Set(owners)].join(", ")})`);
+      console.log(owners[0]);
+    }).catch((e) => { console.error(e.message); process.exitCode = 1; });' "$api" $dids) \
     || { echo "FAIL  could not determine the gateway owner principal from the agents' policy bundles"; return 1; }
 
-  start_signer agentA agent "$did_a" || return 1
-  start_signer agentB agent "$did_b" || return 1
+  local key signer did
+  while read -r key signer did; do
+    start_signer "$signer" agent "$did" || return 1
+  done <<<"$agents"
   start_signer gw service "$svc" || return 1
-  echo "ok    signers up (agent A, agent B, gateway service key)"
+  echo "ok    signers up (agents $(awk '{print $1}' <<<"$agents" | tr '\n' ' ')and the gateway service key)"
 
   MOCK_LEDGER_TOKEN=$(private_token state/ledger-token) MOCK_DB=state/purchasing-ledger.sqlite \
     start_proc mock '"event":"listening"' node packages/mock-purchasing/src/main.mjs || return 1
@@ -66,15 +79,16 @@ up() {
   GW_TLS_CERT=state/certs/server.pem GW_TLS_KEY=state/certs/server.key GW_UPSTREAM=http://127.0.0.1:18080 \
     SERVICE_DID="$svc" SERVICE_SIGNER_SOCKET=state/signers/gw/signer.sock MM_POLICY_PUBLIC_KEY="$policy_key" \
     PURCHASING_API_TOKEN=$(private_token state/purchasing-api-token) \
-    GW_ALLOWED_AGENTS="$did_a,$did_b" GW_OWNER_PRINCIPAL="$owner" \
+    GW_ALLOWED_AGENTS="$(paste -sd, <<<"$dids")" GW_OWNER_PRINCIPAL="$owner" \
     start_proc gateway '"event":"listening"' node packages/purchasing-gateway/src/main.mjs || return 1
-  echo "ok    purchasing gateway on https://127.0.0.1:8443 (service $svc; acts for agents A and B, owner $owner)"
+  echo "ok    purchasing gateway on https://127.0.0.1:8443 (service $svc; acts for agents $(awk '{print $1}' <<<"$agents" | paste -sd, ), owner $owner)"
 }
 
 down() {
   stop_proc gateway
   stop_proc mock
-  for s in agentA agentB gw; do stop_signer "$s"; done
+  local d
+  for d in state/signers/*/; do [[ -d "$d" ]] && stop_signer "$(basename "$d")"; done
   echo "== POC stack stopped"
 }
 

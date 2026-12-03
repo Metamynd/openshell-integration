@@ -135,7 +135,7 @@ before=$(ledger_count)
 out=$(exec_probe "$sb_a" 'curl -s -m 10 -o /dev/null -w "%{http_code}" -X DELETE https://host.openshell.internal:8443/purchase-requests')
 row R10 "a method the L7 policy does not allow" '403' "${out: -3}" "$(( $(ledger_count) - before ))"
 attempt "$sb_a" '{"amount":1,"currency":"MYR","merchant":"OfficeMart"}' -H 'Content-Encoding: gzip'
-row R11 "declared gzip body" '403/metamynd_request_rejected' "$CODE" "$DELTA"
+row R11 "declared gzip body" '403/metamynd_body_uninspectable' "$CODE" "$DELTA"
 attempt "$sb_a" '{"amount":1,"currency":"MYR","merchant":"PaperCo"}' -H 'Connection: Upgrade' -H 'Upgrade: websocket'
 row R12 "WebSocket upgrade on a denied purchase" '[0-9]{3}/.*' "$CODE" "$DELTA"
 
