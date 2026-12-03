@@ -131,7 +131,9 @@ After the pin moved to `v0.1.11` (`2b03ec2d`, same middleware protos), the host 
 - **Credential-reload drops:** none, around agent B's or Python's first credential use, in either mode, and the burst availability was 10/10. On `v0.1.2`/`v0.1.10` this reload sometimes dropped a whole burst. This fits upstream #5361 (credential changes no longer close open connections), but B still sends a warm-up request (R13a) first, so a burst from a fresh sandbox without it is still needed to confirm the fix.
 - **M5 performance:** p50 OpenShell only 59 ms, MetaMynd only 1081 ms, combined 1127 ms; every hold settled.
 - **Authorize latency (20 calls each):** deny p50 410 ms, p95 548 ms; allow p50 400 ms, p95 529 ms.
-- **M5 evidence did not complete:** its own owner login was refused with 429. That run was the third full series within an hour, and MetaMynd allows 10 logins per 15 minutes. The POC now shares one owner session across every step and renews it with the refresh token, so a series needs one login; the evidence join is to be rerun.
+- **M5 evidence:** every decision joined across OCSF, the journal, MetaMynd and the ledger (rerun at `7033bee`). The first attempt never reached the join: its own owner login was refused with 429, at the end of the third full series that hour (MetaMynd allows 10 logins per 15 minutes). The POC now shares one owner session across every step and renews it with the refresh token, so a series needs one login.
+
+**Every milestone and matrix row has now passed live on OpenShell `v0.1.11`.**
 
 ### Evidence (M5)
 
