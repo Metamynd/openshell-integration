@@ -49,7 +49,7 @@ const byKey = new Map(ledger.map((/** @type {any} */ p) => [p.idempotencyKey, p]
 
 // ---- MetaMynd
 const api = createApi();
-await api.login(/** @type {string} */ (process.env.MM_USERNAME), /** @type {string} */ (process.env.MM_PASSWORD));
+const { authed } = await api.ownerSession(/** @type {string} */ (process.env.MM_USERNAME), /** @type {string} */ (process.env.MM_PASSWORD));
 /** @param {any} obj @param {RegExp} re */
 const pick = (obj, re) => {
   if (!obj || typeof obj !== 'object') return undefined;
@@ -61,9 +61,9 @@ const pick = (obj, re) => {
 };
 /** @param {string} eventId */
 async function metamynd(eventId) {
-  const ev = await api.call('GET', `/evidence/${encodeURIComponent(eventId)}`, undefined, { allow: [400, 401, 403, 404] });
+  const ev = await authed('GET', `/evidence/${encodeURIComponent(eventId)}`, undefined, { allow: [400, 401, 403, 404] });
   const digest = pick(ev.json?.data, /decision_?digest/i);
-  const path = digest ? await api.call('GET', `/trust-graph/decision/${encodeURIComponent(String(digest))}/evidence-path`, undefined, { allow: [400, 401, 403, 404, 409, 500] }) : null;
+  const path = digest ? await authed('GET', `/trust-graph/decision/${encodeURIComponent(String(digest))}/evidence-path`, undefined, { allow: [400, 401, 403, 404, 409, 500] }) : null;
   const proofRes = await fetch(`${api.base}/magp/evidence/${encodeURIComponent(eventId)}/proof`);
   const proof = await proofRes.json().catch(() => null);
   return {

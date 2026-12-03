@@ -42,7 +42,7 @@ forget_disposable() {
     fs.writeFileSync(p, JSON.stringify(e, null, 2) + "\n", { mode: 0o600 });' 2>/dev/null || true
   rm -f state/agents/C.json state/agents/D.json
 }
-trap 'save_sandbox_logs "$label"; run_cleanup; forget_disposable; rm -rf state/signers/agentC state/signers/agentD; rm -f state/owner-session.json' EXIT
+trap 'save_sandbox_logs "$label"; run_cleanup; forget_disposable; rm -rf state/signers/agentC state/signers/agentD' EXIT
 
 row() {
   local id=$1 desc=$2 want=$3 got=$4 delta=$5 want_delta=${6:-0}

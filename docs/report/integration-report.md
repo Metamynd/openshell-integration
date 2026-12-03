@@ -122,6 +122,17 @@ The same host then ran M0, M1 native, M2, M3 and M5 at integration `e8f48af`:
 
 No enforcement failed. The two failures were test expectations that no longer matched MetaMynd or OpenShell 0.1.10, and both are corrected.
 
+### Live run on OpenShell 0.1.11 (2026-12-03)
+
+After the pin moved to `v0.1.11` (`2b03ec2d`, same middleware protos), the host was upgraded and the suite ran again at integration `c2b5fa2`:
+
+- **Attack matrix (M4), enforcing and verify-only, and authority matrix (M4b):** every row passed, R1–R32.
+- **M0, M1 native, M2, M3:** every check passed.
+- **Credential-reload drops:** none, around agent B's or Python's first credential use, in either mode, and the burst availability was 10/10. On `v0.1.2`/`v0.1.10` this reload sometimes dropped a whole burst. This fits upstream #5361 (credential changes no longer close open connections), but B still sends a warm-up request (R13a) first, so a burst from a fresh sandbox without it is still needed to confirm the fix.
+- **M5 performance:** p50 OpenShell only 59 ms, MetaMynd only 1081 ms, combined 1127 ms; every hold settled.
+- **Authorize latency (20 calls each):** deny p50 410 ms, p95 548 ms; allow p50 400 ms, p95 529 ms.
+- **M5 evidence did not complete:** its own owner login was refused with 429. That run was the third full series within an hour, and MetaMynd allows 10 logins per 15 minutes. The POC now shares one owner session across every step and renews it with the refresh token, so a series needs one login; the evidence join is to be rerun.
+
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:

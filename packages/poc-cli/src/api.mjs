@@ -11,7 +11,11 @@ export class ApiError extends Error {
   }
 }
 
-/** One owner login shared by every owner action in a matrix run (the login endpoint is rate-limited). Gitignored, 0600. */
+/**
+ * One owner session shared by every POC step that acts as the owner. The login endpoint allows 10 attempts per 15 minutes,
+ * so a stale session is renewed with its refresh token (POST /auth/refresh-token, not rate-limited) and a fresh login is
+ * the last resort. Gitignored, 0600; it holds the refresh token, so treat it like .env.poc.
+ */
 export const OWNER_SESSION = 'state/owner-session.json';
 export const OWNER_SESSION_MAX_AGE_MS = 10 * 60 * 1000;
 /** Login attempts after a 429, each after the server's Retry-After (at most LOGIN_WAIT_MAX_S). The limit is waited out, never dodged. */
@@ -39,11 +43,23 @@ export function freshSessionToken(cached, now = Date.now()) {
   return age >= 0 && age < OWNER_SESSION_MAX_AGE_MS ? c.accessToken : null;
 }
 
+/**
+ * The refresh token saved with an owner session, whatever its age, else null.
+ * @param {unknown} cached
+ * @returns {string | null}
+ */
+export function savedRefreshToken(cached) {
+  const c = /** @type {{ refreshToken?: unknown } | null} */ (cached);
+  return c && typeof c.refreshToken === 'string' && c.refreshToken ? c.refreshToken : null;
+}
+
 /** @param {string} [base] */
 export function createApi(base = process.env.MM_API ?? 'https://metamynd.ai/api/v1') {
   const root = base.replace(/\/$/, '');
   /** @type {string | undefined} */
   let token;
+  /** @type {string | undefined} */
+  let refreshToken;
 
   /**
    * @param {string} method
@@ -71,6 +87,7 @@ export function createApi(base = process.env.MM_API ?? 'https://metamynd.ai/api/
       try {
         const { json } = await call('POST', '/auth/login', { username, password });
         token = json?.data?.accessToken;
+        refreshToken = typeof json?.data?.refreshToken === 'string' ? json.data.refreshToken : undefined;
         if (!token) throw new ApiError('login returned no accessToken', 200, json);
         return;
       } catch (err) {
@@ -83,24 +100,46 @@ export function createApi(base = process.env.MM_API ?? 'https://metamynd.ai/api/
     }
   }
 
+  /**
+   * Swap a refresh token for a new access token (and a rotated refresh token). False if the server refuses it.
+   * @param {string} rt
+   */
+  async function refresh(rt) {
+    const res = await fetch(`${root}/auth/refresh-token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: rt }),
+    });
+    const json = await res.json().catch(() => null);
+    const next = json?.accessToken ?? json?.data?.accessToken;
+    if (!res.ok || typeof next !== 'string' || !next) return false;
+    token = next;
+    const rotated = json?.refreshToken ?? json?.data?.refreshToken;
+    refreshToken = typeof rotated === 'string' && rotated ? rotated : rt;
+    return true;
+  }
+
   return {
     base: root,
     login,
     call,
     /**
-     * Log in as the owner once per matrix run: reuse a session saved by an earlier step if it is still fresh, otherwise
-     * log in and save it. `authed` retries a call once with a fresh login if a reused session was refused (401).
+     * Act as the owner with as few logins as possible: reuse a session saved by an earlier step while it is fresh,
+     * otherwise renew it with its refresh token, and only then log in. Every renewal is saved for the next step.
+     * `authed` renews once and retries if a reused session was refused (401).
      * @param {string} username @param {string} password @param {string} [file]
      */
     async ownerSession(username, password, file = OWNER_SESSION) {
       let cached = null;
       try { cached = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch { cached = null; }
+      refreshToken = savedRefreshToken(cached) ?? undefined;
       let reused = false;
       const fresh = freshSessionToken(cached);
       if (fresh) { token = fresh; reused = true; }
       const relogin = async () => {
-        await login(username, password);
-        writeFileSync(file, `${JSON.stringify({ accessToken: token, savedAt: Date.now() })}\n`, { mode: 0o600 });
+        const renewed = refreshToken ? await refresh(refreshToken) : false;
+        if (!renewed) await login(username, password);
+        writeFileSync(file, `${JSON.stringify({ accessToken: token, refreshToken, savedAt: Date.now() })}\n`, { mode: 0o600 });
         reused = false;
       };
       if (!reused) await relogin();

@@ -41,8 +41,9 @@ function gatewayDid() {
 async function enrol() {
   const { MM_USERNAME, MM_PASSWORD } = process.env;
   if (!MM_USERNAME || !MM_PASSWORD) throw new Error('MM_USERNAME and MM_PASSWORD are required (see .env.poc)');
-  const api = createApi();
-  await api.login(MM_USERNAME, MM_PASSWORD);
+  const base = createApi();
+  const { authed } = await base.ownerSession(MM_USERNAME, MM_PASSWORD);
+  const api = { ...base, call: authed };
   const state = loadState();
   state.apiBase = api.base;
 
