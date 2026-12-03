@@ -1,7 +1,9 @@
 // POC enrolment against the hosted MetaMynd tenant (build plan task 1.3). Idempotent.
 //   node packages/poc-cli/bin/enrol.mjs keygen <signer>   one-shot generate-key on the signer's admin socket
+//   node packages/poc-cli/bin/enrol.mjs gateway-did       print the gateway's did:key (from its generated public key)
 //   node packages/poc-cli/bin/enrol.mjs enrol             onboard agents A and B (BYOK), prove key possession,
-//                                                         derive the gateway's did:key, register it as a counterparty
+//                                                         register the gateway as a counterparty with its signed
+//                                                         acceptance (its signer must be running, service role)
 //   node packages/poc-cli/bin/enrol.mjs enrol-disposable <C|D> <run label>
 //                                                         onboard a fresh disposable agent for tools/m4-authority.sh
 // Env: MM_USERNAME, MM_PASSWORD, MM_API (optional). Run from the repo root; state goes to state/.
@@ -29,6 +31,13 @@ async function keygen(name) {
 /** @param {string} name */
 const publicKeyOf = (name) => readFileSync(`${signerDir(name)}/public.hex`, 'utf8').trim();
 
+/** The purchasing gateway's did:key, derived from the public key its signer generated. */
+function gatewayDid() {
+  const gwKey = publicKeyOf('gw');
+  if (!gwKey.startsWith(SPKI_ED25519_PREFIX)) throw new Error('gateway key is not an Ed25519 SPKI key');
+  return buildDidKey(Buffer.from(gwKey.slice(SPKI_ED25519_PREFIX.length), 'hex'));
+}
+
 async function enrol() {
   const { MM_USERNAME, MM_PASSWORD } = process.env;
   if (!MM_USERNAME || !MM_PASSWORD) throw new Error('MM_USERNAME and MM_PASSWORD are required (see .env.poc)');
@@ -39,9 +48,7 @@ async function enrol() {
 
   for (const agent of AGENTS) await onboard(api, state, agent);
 
-  const gwKey = publicKeyOf('gw');
-  if (!gwKey.startsWith(SPKI_ED25519_PREFIX)) throw new Error('gateway key is not an Ed25519 SPKI key');
-  state.serviceDid = buildDidKey(Buffer.from(gwKey.slice(SPKI_ED25519_PREFIX.length), 'hex'));
+  state.serviceDid = gatewayDid();
   writeFileSync(`${signerDir('gw')}/did.txt`, `${state.serviceDid}\n`);
 
   const { json: list } = await api.call('GET', '/policy/counterparties');
@@ -50,11 +57,28 @@ async function enrol() {
     state.counterpartyId = existing.counterpartyId;
     console.log(`ok    purchasing gateway already registered as counterparty ${state.serviceDid}`);
   } else {
+    // The issuer registers a counterparty only with the service's own signed acceptance (MAGP §8.7.6): ask for the
+    // challenge, have the gateway's signer daemon accept it (it checks the message names its own DID), register with it.
+    const { json: ch } = await api.call('POST', '/policy/counterparties/challenge', { did: state.serviceDid, purpose: 'claim' });
+    const { message, challengeToken } = ch?.data ?? {};
+    if (typeof message !== 'string' || typeof challengeToken !== 'string') throw new Error('counterparty challenge: unexpected response');
+    let accepted;
+    try {
+      accepted = await daemonRequest(`${signerDir('gw')}/signer.sock`, 'sign-counterparty-accept', { message });
+    } catch (err) {
+      const msg = /** @type {Error} */ (err).message;
+      if (/DAEMON_UNKNOWN_OPERATION|DAEMON_OPERATION_NOT_PERMITTED/.test(msg)) {
+        throw new Error(`the gateway signer cannot sign a counterparty acceptance (${msg}); it needs @metamynd/agentsafe-signer 0.24.0 or later`);
+      }
+      throw err;
+    }
+    if (accepted.serviceDid !== state.serviceDid) throw new Error(`gateway signer identity ${accepted.serviceDid} is not ${state.serviceDid}`);
     const { json } = await api.call('POST', '/policy/counterparties', {
-      did: state.serviceDid, label: 'openshell-poc-purchasing-gateway', merchants: ['OfficeMart', 'PaperCo'], confirmEnforcementChange: true,
+      did: state.serviceDid, label: 'openshell-poc-purchasing-gateway', merchants: ['OfficeMart', 'PaperCo'],
+      proof: { challengeToken, signature: accepted.signature }, confirmEnforcementChange: true,
     });
     state.counterpartyId = json.data.counterpartyId;
-    console.log(`ok    purchasing gateway registered as counterparty ${state.serviceDid} (tenant is now registered-counterparty only)`);
+    console.log(`ok    purchasing gateway accepted and registered as counterparty ${state.serviceDid} (tenant is now registered-counterparty only)`);
   }
 
   if (!state.policyPublicKey) {
@@ -135,9 +159,10 @@ async function verify(api, signer, identityId, challenge) {
 const [cmd, arg, arg2] = process.argv.slice(2);
 try {
   if (cmd === 'keygen' && arg) await keygen(arg);
+  else if (cmd === 'gateway-did') console.log(gatewayDid());
   else if (cmd === 'enrol') await enrol();
   else if (cmd === 'enrol-disposable' && arg && arg2) await enrolDisposable(arg, arg2);
-  else throw new Error('usage: enrol.mjs keygen <signer> | enrol | enrol-disposable <C|D> <run label>');
+  else throw new Error('usage: enrol.mjs keygen <signer> | gateway-did | enrol | enrol-disposable <C|D> <run label>');
 } catch (err) {
   console.error(`FAIL  ${/** @type {Error} */ (err).message}`);
   process.exit(1);

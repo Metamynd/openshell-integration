@@ -226,7 +226,7 @@ The script is idempotent:
   - **Agent A:** `office_supplies.purchase`, MYR, per transaction ≤ RM500, merchant `OfficeMart`, payload binding required. Its SOP blocks an unknown amount and anything over RM500, escalates over RM300, and escalates high risk.
   - **Agent B:** same scope, per transaction ≤ RM200, merchant `PaperCo`, with the default SOP.
 - The cumulative budget for each agent is RM20,000. It never resets, so it is sized for many runs.
-- It derives the gateway's `did:key` from its daemon key and registers it through `POST /policy/counterparties` for `OfficeMart` and `PaperCo`. **This switches the POC tenant to registered-counterparty-only claims.**
+- It derives the gateway's `did:key` from its daemon key and registers it through `POST /policy/counterparties` for `OfficeMart` and `PaperCo`. The issuer accepts a registration only with the service's signed acceptance (MAGP §8.7.6), so the script starts the gateway's signer as that DID, gets a challenge from `POST /policy/counterparties/challenge`, has the signer sign it (`sign-counterparty-accept`, `@metamynd/agentsafe-signer` 0.24.0 or later) and sends it as the registration's `proof`. **This switches the POC tenant to registered-counterparty-only claims.**
 
 The results go to `state/enrolment.json` and `state/agents/{A,B}.json`, both mode 0600 and gitignored.
 
