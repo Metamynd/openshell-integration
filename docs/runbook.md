@@ -839,6 +839,24 @@ The issuer is `openshell-gateway:<gateway_id>`, and `gateway_id` defaults to `op
 - F2: the gateway's tokens carried that `iss` and the registration's `aud`.
 - F3: without `header_name`, the profile was refused with `field=credentials.header_name header_name is required for bearer auth`, so the workaround is still needed.
 
+### Integration skill end to end
+
+```shell
+bash tools/skill-e2e.sh
+```
+
+Follows [`skills/integrate-metamynd-openshell`](../skills/integrate-metamynd-openshell/SKILL.md) steps 3–9 literally, with its templates, from a clone that has never run the POC. The mock purchasing API stands in for "your API" and is started on its own, and a new testnet agent `skilltest` stands in for the user's agent; its mandate is revoked at the end. Needs `.env.poc` and no `gateway.toml`.
+
+| Row | Pass |
+| --- | --- |
+| S3 | `tools/enrol-agent.sh` enrols the agent from the template spec and proves its key |
+| S4 | `tools/enrol-gateway.sh` registers the gateway, and `STACK_UPSTREAM` fronts the API without starting the mock |
+| S5 | The adapter loads only the route set from `state/routes` |
+| S6 | The gateway restarts with the skill's `gateway.toml` block |
+| S7 | The provider profile and sandbox policy templates lint clean, as files and on the live sandbox |
+| S8 | The skill's one-liner reads the sandbox UUID, and the binding is made |
+| S9 | An allowed RM1 executes once and is journaled as the agent. Another merchant and RM600 over the cap are refused with nothing executed. The gateway by IP, the API's own port and a disallowed method all fail |
+
 ## Deploying to a systemd host
 
 A host that runs the adapter and the purchasing gateway as systemd services runs them from a plain copy of this repository. The Myrene rehearsal host is an example:
