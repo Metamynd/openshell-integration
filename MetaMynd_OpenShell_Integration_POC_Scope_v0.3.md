@@ -2,7 +2,7 @@
 
 **Version:** 0.3 · 29 September 2026 (revises v0.2 of the same date)
 **Purpose:** Establish technical fit and whether there is a credible product and collaboration path. This is a POC scope, not a claim of an existing partnership or completed integration.
-**Verified against:** OpenShell `v0.1.2` (tag `6648bd0c`, 28 Sep 2026; supervisor-middleware proto unchanged at `main` `1358941b`) and MetaMynd/AgentSafe `main` `09422bc4`. Every claim marked *(verified)* was checked in source, not only in docs.
+**Verified against:** OpenShell `v0.1.2` (tag `6648bd0c`, 28 Sep 2026; supervisor-middleware proto unchanged at `main` `1358941b`) and the MetaMynd platform repository `main` `09422bc4`. Every claim marked *(verified)* was checked in source, not only in docs.
 
 ## What changed from v0.2
 
@@ -140,7 +140,7 @@ Middleware never sees `Authorization`, `Cookie`, `Host` or other protected heade
   - Ubuntu 24.04 with systemd enabled.
   - Run `wsl --update`, then verify kernel ≥6.2 with Landlock in `/sys/kernel/security/lsm`. OpenShell refuses to launch sandboxes without Landlock ABI 3 and the required seccomp features.
   - Docker ≥28 (Docker Desktop with WSL integration, or Engine inside the distro).
-- **Pin versions.** OpenShell `v0.1.2` CLI, gateway, supervisor image and proto revision, plus AgentSafe commit and package versions. Archive the configuration with the results.
+- **Pin versions.** OpenShell `v0.1.2` CLI, gateway, supervisor image and proto revision, plus the MetaMynd platform commit and package versions. Archive the configuration with the results.
 - **MetaMynd backend.** Run it locally with a Hedera **testnet** operator (mandate issuance needs HCS; there is no global mock).
   - Set `VERIFICATION_STANDARD=manual`, or `BETA_AUTO_VERIFY=1`.
   - Set `EVIDENCE_ANCHOR_MODE=sync` + `EVIDENCE_ANCHOR=none` if anchoring is to be skipped. Batch mode always calls Hedera.
@@ -298,7 +298,7 @@ Raise these through the feature-request template after the prototype works. Exte
 About **9–13 engineering days** for one engineer familiar with MetaMynd, plus a short independent threat review of the matrix.
 
 **Prerequisites:**
-- AgentSafe repo access.
+- Access to the MetaMynd platform repository.
 - A Hedera testnet operator account.
 - A Windows 11 host with WSL2 (or a Linux VM or cloud host as the fallback).
 - Docker ≥28.
@@ -317,10 +317,6 @@ No NVIDIA GPU, production API or live spending is required. Kubernetes/hosted op
 - `rfc/0009-supervisor-middleware`, `rfc/0013-native-windows-mxc`, `rfc/0014-release-stability`
 - `examples/supervisor-middleware-content-guard`, `examples/governance-interceptor`
 
-**MetaMynd/AgentSafe** (`main` `09422bc4`):
-- `backend/src/features/policy/mandate/{mandate.controller.ts, mandate.service.ts, counterparty-auth.ts}`
-- `backend/src/policy-core/canonical.ts`, `backend/src/features/magp/reason-codes.ts`
-- `integrations/agentsafe-http-gateway/gateway.mjs`, `integrations/agentsafe-mcp-guard`, `integrations/agentsafe-guard/agentsafe-guard.mjs`, `integrations/agentsafe-signer`
-- `backend/scripts/demo-mandate.ts`, `docs/design/metamynd-agentic-governance-protocol.md`
+**MetaMynd platform repository** (`main` `09422bc4`, private): the mandate decision gate and counterparty authentication, the canonicaliser and reason codes, the four published SDKs, and the MAGP design document.
 
 Some OpenShell docs and examples in the repository still describe an earlier netns/nftables egress model (RFC 0005, `examples/private-ip-routing`). They were not relied on.

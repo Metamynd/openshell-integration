@@ -22,7 +22,7 @@
     "backend": {
       "repo": "MetaMynd platform (private)",
       "commit": "ba2c819052c6503c744404ece0bf43a36894e905",
-      "note": "main after AgentSafe PR #785 (gate fixes)"
+      "note": "main after MetaMynd platform PR #785 (gate fixes)"
     },
     "service": {
       "apiBase": "https://metamynd.ai/api/v1",

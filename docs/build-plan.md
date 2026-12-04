@@ -113,8 +113,8 @@ M1 and M2 can overlap after M0. The critical path is M0 → M2 → M3 → M4 →
 ## Dependencies and prerequisites
 
 - **A POC tenant on `https://metamynd.ai`** with a verified principal. The adapter talks only to the hosted service. MetaMynd holds the Hedera operator account, so the POC needs no Hedera credentials. Tenant credentials live in `.env.poc` on the POC host, which is gitignored.
-- **AgentSafe PR #785** (gate fixes) deployed to `metamynd.ai`. It ships in release `v1.71.0`, which is recorded in `versions.lock`.
-- **Published package versions:** `@metamynd/agentsafe-guard` ≥0.17.0, `agentsafe-http-gateway` ≥0.15.0, `agentsafe-mcp-guard` ≥0.17.1 and `agentsafe-signer` ≥0.19.1. Confirm they are on npm before M1. Otherwise consume them from the AgentSafe workspace by path.
+- **MetaMynd platform PR #785** (gate fixes) deployed to `metamynd.ai`. It ships in release `v1.71.0`, which is recorded in `versions.lock`.
+- **Published package versions:** `@metamynd/agentsafe-guard` ≥0.17.0, `agentsafe-http-gateway` ≥0.15.0, `agentsafe-mcp-guard` ≥0.17.1 and `agentsafe-signer` ≥0.19.1. Confirm they are on npm before M1. Otherwise consume them from the MetaMynd platform workspace by path.
 - **Docker ≥28** in WSL2. An optional LLM API key only if the agent runs in LLM mode (the matrix uses deterministic mode).
 
 ## Risks and mitigations

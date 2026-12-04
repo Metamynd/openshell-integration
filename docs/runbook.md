@@ -156,7 +156,7 @@ On exit the script always deletes the sandbox, the `m0-purchasing` provider and 
 
 ## MetaMynd POC tenant and latency probe (build plan step 0.6, spike S5)
 
-The POC uses the hosted MetaMynd service at `https://metamynd.ai/api/v1`, release `v1.71.0`, which contains AgentSafe #785. MetaMynd holds the Hedera operator account, so nothing on the POC host needs Hedera credentials.
+The POC uses the hosted MetaMynd service at `https://metamynd.ai/api/v1`, release `v1.71.0`, which contains MetaMynd platform PR #785. MetaMynd holds the Hedera operator account, so nothing on the POC host needs Hedera credentials.
 
 ### Tenant setup (one time)
 
@@ -544,16 +544,16 @@ A refusal row accepts any authority refusal (`metamynd_sop_*`, `*limit*`, `*mand
 
 Not covered yet: approval *expiry* (the escalation TTL is 24 h).
 
-**Covered by MetaMynd's own tests rather than a matrix row** (test files in the MetaMynd backend):
+**Covered by MetaMynd's own tests rather than a matrix row:**
 - **An empty allow-list.** Here the two layers mean different things:
-  - In a mandate, `merchants: []` *lifts* the merchant restriction: every merchant is allowed (`features/policy/mandate/mandate-limits-update.test.ts`, "an empty merchant list lifts the merchant restriction").
-  - In an SOP or Standards allow-list atom, an empty list *denies* anything sent (`policy-core/standards-rules.test.ts` and `policy-core/context-value-atom.test.ts`).
+  - In a mandate, `merchants: []` *lifts* the merchant restriction: every merchant is allowed.
+  - In an SOP or Standards allow-list atom, an empty list *denies* anything sent.
   - So an owner who empties a mandate's list to "allow nothing" allows everything instead. To block every merchant, use an SOP rule.
-- **An SOP cannot short-circuit the mandate.** The most restrictive layer wins, and the mandate is folded in last (`policy-core/authority-precedence.test.ts`; `features/policy/mandate/mandate-authorize.test.ts`, "SOP escalate + mandate block → the mandate block").
+- **An SOP cannot short-circuit the mandate.** The most restrictive layer wins, and the mandate is folded in last.
 - **Audit-anchor delivery failure.** It cannot be induced from outside MetaMynd: it needs Hedera to be unavailable. MetaMynd's tests show that a failed anchor never changes a verdict:
   - the permit stands;
   - evidence rows stay `PENDING_BATCH` and are retried;
-  - the hold-ledger anchor goes through an outbox and a sweeper (`features/policy/mandate/mandate-async-anchor.test.ts`, `ledger-anchor-sweeper.test.ts`).
+  - the hold-ledger anchor goes through an outbox and a sweeper.
 
   On the POC side, R37 covers the audit record the integration writes itself.
 
@@ -851,18 +851,18 @@ If anything fails after the copy, it restores the backup and restarts the servic
 `.github/workflows/metamynd-sdk-bump.yml` pins the four MetaMynd SDKs (`agentsafe-guard`, `-mcp-guard`, `-http-gateway`, `-signer`) to their latest npm versions. It opens one pull request on `deps/metamynd-sdk`, refreshed on each new release, and never merges it.
 
 - **Triggers:**
-  - an AgentSafe release tag (a `repository_dispatch` of type `agentsafe-release`, sent after AgentSafe's npm publish job, carrying `{ "tag": "vX.Y.Z" }`). After one, the workflow waits up to 10 min for npm to serve the new versions;
+  - a MetaMynd platform release tag (a `repository_dispatch` of type `agentsafe-release`, sent after the platform's npm publish job, carrying `{ "tag": "vX.Y.Z" }`). After one, the workflow waits up to 10 min for npm to serve the new versions;
   - a manual run;
   - a daily check at 02:23 UTC, which catches a missed announcement.
 - **What it does:** `tools/bump-metamynd.mjs` reads npm's `latest` versions, rewrites every stale pin in `packages/*/package.json`, and records the release and version lines in `versions.lock`. The workflow then runs `npm install` and `npm run check`, commits as `github-actions[bot]`, opens or refreshes the PR, and starts `ci` on the branch, because a PR opened with `GITHUB_TOKEN` does not trigger `pull_request` workflows.
 - **It won't overwrite your fixes:** if the branch's latest commit is from a person (for example, code changes a breaking release needs), it comments on the PR instead of force-pushing.
 - **Locally:** `node tools/bump-metamynd.mjs [--tag vX.Y.Z]`, then `npm install`.
 
-GitHub turns off scheduled workflows in a repository with no activity for 60 days; the AgentSafe trigger still works.
+GitHub turns off scheduled workflows in a repository with no activity for 60 days; the release trigger still works.
 
 **One-time repository setting:** Settings → Actions → General → Workflow permissions → tick **Allow GitHub Actions to create and approve pull requests**. Without it the workflow can push the branch but `gh pr create` is refused.
 
-### Sending side (AgentSafe)
+### Sending side (MetaMynd platform)
 
 Add this job to the MetaMynd platform repository's publish workflow. It runs only after `publish` succeeds on a `v*` tag, and never fails the release:
 
@@ -882,7 +882,7 @@ Add this job to the MetaMynd platform repository's publish workflow. It runs onl
             || echo "::warning::could not notify openshell-integration; its daily check will pick the release up"
 ```
 
-The token is a fine-grained personal access token with access to **only** `Metamynd/openshell-integration`, permission **Contents: Read and write** (required for `repository_dispatch`), stored as the AgentSafe secret `OPENSHELL_INTEGRATION_DISPATCH_TOKEN`. The Metamynd organisation must allow, or approve, fine-grained tokens. A GitHub App installation token works too.
+The token is a fine-grained personal access token with access to **only** `Metamynd/openshell-integration`, permission **Contents: Read and write** (required for `repository_dispatch`), stored as the platform repository's secret `OPENSHELL_INTEGRATION_DISPATCH_TOKEN`. The Metamynd organisation must allow, or approve, fine-grained tokens. A GitHub App installation token works too.
 
 ## Egress policy anchoring
 

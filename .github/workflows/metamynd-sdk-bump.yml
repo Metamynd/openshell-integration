@@ -2,7 +2,7 @@ name: metamynd-sdk-bump
 
 # Opens, or refreshes, one pull request that pins the MetaMynd SDKs to their latest npm versions.
 # Triggers:
-#   - an AgentSafe release announcing itself after its npm publish job (repository_dispatch "agentsafe-release",
+#   - a MetaMynd platform release announcing itself after its npm publish job (repository_dispatch "agentsafe-release",
 #     client_payload: { "tag": "vX.Y.Z" });
 #   - a manual run (Actions -> metamynd-sdk-bump -> Run workflow);
 #   - a daily check, which catches an announcement that never arrived.
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: AgentSafe release tag to record in versions.lock (optional, e.g. v1.84.0)
+        description: MetaMynd platform release tag to record in versions.lock (optional, e.g. v1.84.0)
         required: false
   schedule:
     - cron: '23 2 * * *'
@@ -110,7 +110,7 @@ jobs:
           notes=''
           [[ -n "$TAG" ]] && notes="MetaMynd platform release: $TAG"
           cat > "$RUNNER_TEMP/body.md" <<EOF
-          Pins the MetaMynd SDKs to their latest npm versions${TAG:+ after AgentSafe \`$TAG\`}.
+          Pins the MetaMynd SDKs to their latest npm versions${TAG:+ after MetaMynd platform release \`$TAG\`}.
 
           **Changes:** $SUMMARY
 

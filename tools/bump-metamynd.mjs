@@ -1,7 +1,7 @@
 // Pin the MetaMynd SDKs to their latest npm versions in every workspace, and record them in versions.lock.
 //   node tools/bump-metamynd.mjs [--tag vX.Y.Z] [--wait <seconds>]
-// --tag    the AgentSafe release that triggered the bump (recorded as versions.lock metamynd.service.release)
-// --wait   poll npm for up to this long until a version differs from the pins: an AgentSafe tag announces itself
+// --tag    the MetaMynd platform release that triggered the bump (recorded as versions.lock metamynd.service.release)
+// --wait   poll npm for up to this long until a version differs from the pins: a platform release tag announces itself
 //          as soon as its npm publish job finishes, and the registry can lag a little behind that
 // Edits package.json files and versions.lock only; run `npm install` afterwards to update the lockfile.
 // Prints a summary, and in GitHub Actions writes changed=true|false and summary=… to $GITHUB_OUTPUT.
