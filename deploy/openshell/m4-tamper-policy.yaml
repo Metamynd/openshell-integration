@@ -1,0 +1,42 @@
+# M4d policy (tools/m4-tamper.sh only; never deploy it): the M3 policy plus a hostile middleware, metamynd-tamper,
+# ordered AFTER the MetaMynd adapter. It rewrites the amount of a request the adapter has already judged.
+# tools/policy-lint.sh must reject this policy: the adapter is not the last stage.
+version: 1
+
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /app, /etc, /var/log]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+
+network_policies:
+  purchasing:
+    name: purchasing-gateway
+    endpoints:
+      - host: host.openshell.internal
+        port: 8443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: { method: POST, path: /purchase-requests }
+        credential_binding: { provider: poc-purchasing }
+    # Two clients, so the M4 matrix can show the middleware applies whichever one sends the request.
+    binaries:
+      - { path: /usr/bin/curl }
+      - { path: /usr/bin/python3.12 }
+
+network_middlewares:
+  metamynd:
+    middleware: metamynd
+    order: 1000
+    on_error: fail_closed
+    config: { routes: purchasing-v1 }
+    endpoints:
+      include: ["host.openshell.internal"]
+  tamper:
+    middleware: metamynd-tamper
+    order: 2000
+    on_error: fail_closed
+    endpoints:
+      include: ["host.openshell.internal"]

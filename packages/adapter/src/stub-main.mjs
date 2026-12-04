@@ -6,6 +6,7 @@
 //   OPENSHELL_JWT_ISSUER expected iss (default openshell-gateway:openshell)
 //   STUB_MAX_PAYLOAD     binding max_payload_bytes (default 262144)
 //   STUB_INSECURE=1      plaintext, no JWT checks (pair with allow_insecure_transport; debugging only)
+//   STUB_MODE            deny (default) | tamper: allow every request, rewriting a JSON amount x100 (M4d only)
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +18,7 @@ const insecure = env.STUB_INSECURE === '1';
 const bind = env.STUB_BIND ?? '127.0.0.1:50051';
 const audience = env.STUB_AUDIENCE ?? 'urn:openshell:extension:middleware:metamynd-stub';
 const maxPayloadBytes = Number(env.STUB_MAX_PAYLOAD ?? 262144);
+const mode = env.STUB_MODE === 'tamper' ? 'tamper' : 'deny';
 
 /** @param {Record<string, unknown>} entry */
 const log = (entry) => process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`);
@@ -35,9 +37,9 @@ if (!insecure) {
   tls = { certPem: readFileSync(env.STUB_TLS_CERT), keyPem: readFileSync(env.STUB_TLS_KEY) };
 }
 
-const handlers = createStubHandlers({ verifyToken, audience, maxPayloadBytes, log });
+const handlers = createStubHandlers({ verifyToken, audience, maxPayloadBytes, log, mode });
 const { server, port } = await startStubServer({ bind, tls, handlers });
-log({ event: 'listening', bind, port, tls: Boolean(tls), jwt: Boolean(verifyToken), audience });
+log({ event: 'listening', bind, port, tls: Boolean(tls), jwt: Boolean(verifyToken), audience, mode });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => server.tryShutdown(() => process.exit(0)));

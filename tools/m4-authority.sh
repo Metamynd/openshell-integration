@@ -165,6 +165,21 @@ attempt_retry "$sb_c" '{"amount":30,"currency":"MYR","merchant":"OfficeMart"}'
 row R29c "C buys RM30 under the new cap (control: the path is up)" '201/' "$CODE" "$DELTA" 1
 settle
 
+echo "== SOP edit mid-run: the owner's rules change while the agent runs"
+# C's own SOP (assigned to C alone; owner.mjs refuses otherwise). MetaMynd's gate reads assigned SOPs on every authorize,
+# so an edit should apply to the very next request, with no recompile or approval step.
+out=$(owner sop-cap C 20); [[ "$out" == 200* ]] && note "owner lowered C's SOP cap from RM500 to RM20: $out" || die "R38 precondition: owner could not edit C's SOP: $out"
+settle 3
+attempt_retry "$sb_c" '{"amount":30,"currency":"MYR","merchant":"OfficeMart"}'
+row R38 "C buys RM30 after the owner's SOP cap fell to RM20 (its mandate still allows RM50)" '403/metamynd_sop_spend_cap' "$CODE" "$DELTA"
+out=$(owner sop-cap C 500); [[ "$out" == 200* ]] && note "owner restored C's SOP cap to RM500: $out" || die "R38b precondition: owner could not restore C's SOP: $out"
+# The purchasing gateway's claim reads the agent's compiled bundle, which MetaMynd recompiles in the background after an
+# SOP edit; give it time so the control below is not refused by the RM20 bundle.
+settle 10
+attempt_retry "$sb_c" '{"amount":30,"currency":"MYR","merchant":"OfficeMart"}'
+row R38b "C buys RM30 again after the owner restored the SOP (control: the edit works both ways)" '201/' "$CODE" "$DELTA" 1
+settle
+
 echo "== revocation"
 out=$(owner revoke C); [[ "$out" == 200* ]] && { REVOKED_C=1; note "owner revoked C's mandate: $out"; } || die "R30 precondition: owner could not revoke C: $out (later rows would test nothing)"
 settle 3

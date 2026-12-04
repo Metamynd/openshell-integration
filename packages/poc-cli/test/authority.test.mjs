@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { escalationAgent, outcomeLine, parseExpiry, parseLimits, reissuedPolicyId } from '../src/authority.mjs';
+import { capSop, escalationAgent, onlyAssignedTo, outcomeLine, parseExpiry, parseLimits, reissuedPolicyId, withSopCap } from '../src/authority.mjs';
 import { AGENTS, DISPOSABLE_AGENTS } from '../src/enrolment.mjs';
 
 test('parseExpiry: +seconds is relative to now; an ISO date-time is normalised', () => {
@@ -67,4 +67,32 @@ test('disposable agents never share a key or signer with A and B, and D can affo
   const approval = /** @type {any} */ (DISPOSABLE_AGENTS.C.body.sop.documentJson.molecules.find((m) => m.id === 'approval-over-300'));
   assert.equal(approval?.decision, 'escalate');
   assert.equal(approval?.atoms[0].config.limit, 300);
+});
+
+test('capSop: picks the one SOP with the "cap" amount-over rule, and refuses zero or several', () => {
+  const doc = DISPOSABLE_AGENTS.C.body.sop.documentJson;
+  const other = { sopId: 's-other', documentJson: { molecules: [{ id: 'kw', atoms: [{ predicate: 'keyword-match' }] }] } };
+  assert.equal(capSop([other, { sopId: 's-c', documentJson: doc }]).sopId, 's-c');
+  assert.throws(() => capSop([other]), /found 0/);
+  assert.throws(() => capSop([{ sopId: 'a', documentJson: doc }, { sopId: 'b', documentJson: doc }]), /found 2/);
+  assert.throws(() => capSop(null), /found 0/);
+});
+
+test('withSopCap: sets only the cap limit, on a copy', () => {
+  const doc = DISPOSABLE_AGENTS.C.body.sop.documentJson;
+  const edited = withSopCap(doc, 20);
+  const cap = (/** @type {any} */ d) => d.molecules.find((/** @type {any} */ m) => m.id === 'cap').atoms[0].config;
+  assert.deepEqual(cap(edited), { ...cap(doc), limit: 20 });
+  assert.equal(cap(doc).limit, 500, 'the input is unchanged');
+  assert.equal(edited.molecules.length, doc.molecules.length);
+  for (const bad of [0, -1, Number.NaN, Infinity]) assert.throws(() => withSopCap(doc, bad), /positive number/);
+  assert.throws(() => withSopCap({ molecules: [] }, 20), /no "cap"/);
+});
+
+test('onlyAssignedTo: true only when the agent is the sole assignee', () => {
+  assert.equal(onlyAssignedTo([{ agentIdentityId: 'c' }], 'c'), true);
+  assert.equal(onlyAssignedTo([{ agentIdentityId: 'c' }, { agentIdentityId: 'c' }], 'c'), true, 'one agent on two networks');
+  assert.equal(onlyAssignedTo([{ agentIdentityId: 'c' }, { agentIdentityId: 'a' }], 'c'), false);
+  assert.equal(onlyAssignedTo([], 'c'), false);
+  assert.equal(onlyAssignedTo(null, 'c'), false);
 });

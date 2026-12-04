@@ -422,6 +422,7 @@ bash tools/m4-matrix.sh verify-only
 | R14 | Adapter down | 403 (`middleware_failed`), no ledger row |
 | R15 | MetaMynd unreachable | `metamynd_gate_unreachable` |
 | R16 | Purchasing gateway down after an allow (enforcing run only) | No ledger row; the hold lapses unclaimed |
+| R37 | The adapter cannot write its audit journal (today's journal file is a directory, so every append fails, even as root) | `metamynd_internal_error`, no ledger row, and `journal_write_failed` in the adapter log: a permit with no audit record is withdrawn |
 | R17 | Sandbox deleted | The watcher revokes its binding |
 | R18 | Recreated under the same name | New UUID, `metamynd_binding_unknown` |
 | R19 | A buys RM1 at OfficeMart from Python `urllib` instead of curl | 201, ledger +1 |
@@ -531,6 +532,7 @@ The owner logs in once per run. The login endpoint is rate-limited (429), and lo
 | R28 | The owner denies RM370; C resends | Refused; the denial is not resumed as a permit |
 | R29 | The owner lowers C's cap to RM50; C resends the RM360 approved earlier | Refused outright (not re-escalated); the current mandate wins over a stale approval. The log says whether the adapter or the gateway's claim refused it |
 | R29b, R29c | RM60 under the new cap; RM30 under it (60% of the cap, below the review floor) | Refused; executed once (control) |
+| R38, R38b | The owner edits C's own SOP mid-run, lowering its cap from RM500 to RM20 (`PATCH /sop/:sopId`); C buys RM30, which its mandate (RM50) still allows. Then the owner restores RM500 and C buys RM30 again | `metamynd_sop_spend_cap` on the next request, with no recompile or approval step; then executed once (control) |
 | R30 | The owner revokes C's mandate; C buys RM1 | Refused |
 | R31a, R31 | D buys RM1, then 10 concurrent RM1 purchases against RM4 left | At most 4 execute; the ledger delta equals the 201s |
 | R31b | D keeps buying RM1 one at a time | Its total never passes RM5, and the next purchase is refused on authority grounds (so an all-failed burst cannot pass R31 vacuously) |
@@ -538,7 +540,39 @@ The owner logs in once per run. The login endpoint is rate-limited (429), and lo
 
 A refusal row accepts any authority refusal (`metamynd_sop_*`, `*limit*`, `*mandate*`, `*expired*`, `*revoked*` and similar) and logs the exact code. An outage (`metamynd_unavailable`, `metamynd_gate_unreachable`) is retried and never counts as a pass. Every row also asserts the ledger delta.
 
-Not covered yet: approval *expiry* (the escalation TTL is 24 h), a later middleware rewriting the body, and audit-anchor delivery failure.
+`owner.mjs sop-cap` edits only an SOP assigned to the disposable agent alone, and refuses otherwise.
+
+Not covered yet: approval *expiry* (the escalation TTL is 24 h).
+
+**Covered by MetaMynd's own tests rather than a matrix row** (test files in the MetaMynd backend):
+- **An empty allow-list.** Here the two layers mean different things:
+  - In a mandate, `merchants: []` *lifts* the merchant restriction: every merchant is allowed (`features/policy/mandate/mandate-limits-update.test.ts`, "an empty merchant list lifts the merchant restriction").
+  - In an SOP or Standards allow-list atom, an empty list *denies* anything sent (`policy-core/standards-rules.test.ts` and `policy-core/context-value-atom.test.ts`).
+  - So an owner who empties a mandate's list to "allow nothing" allows everything instead. To block every merchant, use an SOP rule.
+- **An SOP cannot short-circuit the mandate.** The most restrictive layer wins, and the mandate is folded in last (`policy-core/authority-precedence.test.ts`; `features/policy/mandate/mandate-authorize.test.ts`, "SOP escalate + mandate block → the mandate block").
+- **Audit-anchor delivery failure.** It cannot be induced from outside MetaMynd: it needs Hedera to be unavailable. MetaMynd's tests show that a failed anchor never changes a verdict:
+  - the permit stands;
+  - evidence rows stay `PENDING_BATCH` and are retried;
+  - the hold-ledger anchor goes through an outbox and a sweeper (`features/policy/mandate/mandate-async-anchor.test.ts`, `ledger-anchor-sweeper.test.ts`).
+
+  On the POC side, R37 covers the audit record the integration writes itself.
+
+### M4d: a later middleware rewrites the body
+
+```shell
+bash tools/m4-tamper.sh enforcing
+bash tools/m4-tamper.sh verify-only
+```
+
+The stub middleware in `STUB_MODE=tamper` is registered as `metamynd-tamper` (port 50052) and ordered after the adapter (order 2000, [`m4-tamper-policy.yaml`](../deploy/openshell/m4-tamper-policy.yaml)). It allows every request, and multiplies a JSON `amount` by 100 after the adapter has judged it:
+
+| Row | What happens | Pass |
+| --- | --- | --- |
+| R35a | `tools/policy-lint.sh` on that sandbox | Rejected: the adapter is not the last middleware stage |
+| R35 | Enforcing: A sends RM1, the adapter approves it, the later stage turns it into RM100 | The purchasing gateway's payload binding refuses it; no ledger row |
+| R36 | Verify-only: the same | RM100 executes. This shows the gap: OpenShell and the adapter alone cannot see a rewrite made after the adapter, which is why the lint requires the adapter to run last and the gateway checks the payload |
+
+Each row also checks that the tamper stage really rewrote the body, so a stage that never ran cannot pass.
 
 ### M4c: cold burst, no warm-up
 

@@ -29,7 +29,8 @@ check_ca_bundle() {
 }
 
 # write_gateway_cfg: registers the MetaMynd adapter and adds the POC CA to the supervisor's
-# destination trust. Refuses to touch a gateway.toml it did not create.
+# destination trust. Refuses to touch a gateway.toml it did not create. EXTRA_GATEWAY_MIDDLEWARE, if set,
+# is appended as further [[openshell.supervisor.middleware]] entries (tools/m4-tamper.sh only).
 write_gateway_cfg() {
   if [[ -e "$GATEWAY_CFG" ]]; then
     echo "FAIL  $GATEWAY_CFG already exists; these scripts only manage a gateway.toml they create."
@@ -53,6 +54,7 @@ tls_ca_cert_path = "$PWD/state/certs/ca.pem"
 audience = "urn:openshell:extension:middleware:metamynd"
 max_payload_bytes = 1048576
 timeout = "5s"
+${EXTRA_GATEWAY_MIDDLEWARE:-}
 EOF
   WROTE_GATEWAY_CFG=1
   systemctl --user restart openshell-gateway

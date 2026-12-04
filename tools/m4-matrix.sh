@@ -215,6 +215,18 @@ start_adapter MM_API=https://127.0.0.1:9/api/v1 || die "adapter restart (unreach
 sleep 2
 attempt "$sb_b" '{"amount":1,"currency":"MYR","merchant":"PaperCo"}'
 row R15 "MetaMynd unreachable" '403/metamynd_gate_unreachable|403/metamynd_unavailable' "$CODE" "$DELTA"
+# R37: the adapter cannot write its audit journal. Today's journal file is a directory, so every append fails (even
+# as root). A permit that cannot be journaled must become a denial: nothing executes without its audit record.
+broken=state/journal-broken
+rm -rf "$broken"
+mkdir -p "$broken/$(date -u +%F).jsonl" "$broken/$(date -u -d tomorrow +%F 2>/dev/null || date -u +%F).jsonl"
+start_adapter ADAPTER_JOURNAL_DIR="$broken" || die "adapter restart (unwritable journal)"
+sleep 2
+attempt_retry "$sb_b" '{"amount":1,"currency":"MYR","merchant":"PaperCo"}'
+row R37 "audit journal unwritable" '403/metamynd_internal_error' "$CODE" "$DELTA"
+grep -q '"event":"journal_write_failed"' "$ADAPTER_LOG" && ok "R37 the adapter logged journal_write_failed" || bad "R37 no journal_write_failed in the adapter log"
+cp "$ADAPTER_LOG" "docs/report/runs/$label-adapter-journal-broken.log" 2>/dev/null || true
+rm -rf "$broken"
 start_adapter || die "adapter restart"
 sleep 2
 if [[ $mode == enforcing ]]; then

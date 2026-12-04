@@ -4,6 +4,7 @@
 //   node packages/poc-cli/bin/owner.mjs limits <agentKey> '<json>'  change a mandate's perTxnMax / maxAmount / merchants
 //   node packages/poc-cli/bin/owner.mjs expiry <agentKey> <+seconds|ISO date-time>
 //   node packages/poc-cli/bin/owner.mjs revoke <agentKey>           revoke the agent's current mandate
+//   node packages/poc-cli/bin/owner.mjs sop-cap <agentKey> <amount>  edit the agent's own SOP: set its per-transaction cap
 // Only disposable agents (C, D) are acted on, never A, B or a real agent: limits, expiry and revoke name a disposable
 // agent in state/enrolment.json, and approve/deny resolve only an escalation the adapter journaled for one.
 // Prints one line, "<HTTP status> <message>", and exits 0 only on success.
@@ -12,7 +13,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApi } from '../src/api.mjs';
-import { escalationAgent, outcomeLine, parseExpiry, parseLimits, reissuedPolicyId } from '../src/authority.mjs';
+import { capSop, escalationAgent, onlyAssignedTo, outcomeLine, parseExpiry, parseLimits, reissuedPolicyId, withSopCap } from '../src/authority.mjs';
 import { STATE, loadState, writePrivateJson } from '../src/enrolment.mjs';
 
 const ALLOW = [400, 401, 403, 404, 409, 410, 422];
@@ -65,8 +66,20 @@ async function main() {
       { reason: 'openshell-poc authority matrix' }, { allow: ALLOW });
     // The route answers 200 with success:false when it revoked nothing (already revoked).
     if (res.status === 200 && res.json?.success === false) res = { ...res, status: 409 };
+  } else if (cmd === 'sop-cap' && a1 && a2) {
+    // The SOP the gate reads on every authorize (no bundle recompile or approval step), edited as an owner would.
+    const { agent } = disposableAgent(a1);
+    const call = await owner();
+    const listed = await call('GET', `/sop/agents/${encodeURIComponent(agent.identityId)}`, undefined, { allow: ALLOW });
+    if (listed.status !== 200) throw new Error(`listing agent ${a1}'s SOPs: ${outcomeLine(listed.status, listed.json)}`);
+    const sop = capSop(listed.json?.data);
+    const links = await call('GET', `/sop/${encodeURIComponent(sop.sopId)}/agents`, undefined, { allow: ALLOW });
+    if (links.status !== 200 || !onlyAssignedTo(links.json?.data, agent.identityId)) {
+      throw new Error(`SOP ${sop.sopId} is not assigned to agent ${a1} alone; refusing to edit it`);
+    }
+    res = await call('PATCH', `/sop/${encodeURIComponent(sop.sopId)}`, { documentJson: withSopCap(sop.documentJson, Number(a2)) }, { allow: ALLOW });
   } else {
-    throw new Error('usage: owner.mjs approve|deny <escalationId> | limits <agentKey> <json> | expiry <agentKey> <+seconds|ISO> | revoke <agentKey>');
+    throw new Error('usage: owner.mjs approve|deny <escalationId> | limits <agentKey> <json> | expiry <agentKey> <+seconds|ISO> | revoke <agentKey> | sop-cap <agentKey> <amount>');
   }
   console.log(outcomeLine(res.status, res.json));
   if (res.status !== 200) process.exitCode = 1;

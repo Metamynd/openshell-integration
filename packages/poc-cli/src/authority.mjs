@@ -93,3 +93,43 @@ export function outcomeLine(status, json) {
   const message = String(json?.message ?? '').replace(/\s+/g, ' ').slice(0, 200);
   return `${status} ${message}${reason && reason !== message ? ` (${reason})` : ''}`;
 }
+
+/**
+ * The agent's own SOP among those GET /sop/agents/:identityId returned: the one holding the per-transaction cap molecule
+ * (id "cap", an amount-over atom). Throws unless exactly one does, so an edit can never land on the wrong document.
+ * @param {unknown} sops
+ * @returns {{ sopId: string, documentJson: any }}
+ */
+export function capSop(sops) {
+  const found = (Array.isArray(sops) ? sops : []).filter((s) => s?.sopId && capAtom(s.documentJson));
+  if (found.length !== 1) throw new Error(`expected exactly one SOP with a "cap" amount-over rule, found ${found.length}`);
+  return found[0];
+}
+
+/** @param {any} doc */
+function capAtom(doc) {
+  const molecule = (doc?.molecules ?? []).find((/** @type {any} */ m) => m?.id === 'cap');
+  return molecule?.atoms?.find((/** @type {any} */ a) => a?.predicate === 'amount-over') ?? null;
+}
+
+/**
+ * A copy of the SOP document with its cap rule's limit set to `limit` (a positive number). The input is not changed.
+ * @param {any} doc @param {number} limit
+ */
+export function withSopCap(doc, limit) {
+  if (!(typeof limit === 'number' && Number.isFinite(limit) && limit > 0)) throw new Error(`the SOP cap must be a positive number, got: ${limit}`);
+  const copy = structuredClone(doc);
+  const atom = capAtom(copy);
+  if (!atom) throw new Error('the SOP has no "cap" amount-over rule');
+  atom.config = { ...atom.config, limit };
+  return copy;
+}
+
+/**
+ * Whether an SOP is assigned to this agent and no other (GET /sop/:sopId/agents), so editing it changes only that agent.
+ * @param {unknown} links @param {string} identityId
+ */
+export function onlyAssignedTo(links, identityId) {
+  const ids = new Set((Array.isArray(links) ? links : []).map((l) => l?.agentIdentityId));
+  return ids.size === 1 && ids.has(identityId);
+}
