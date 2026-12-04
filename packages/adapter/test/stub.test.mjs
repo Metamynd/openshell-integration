@@ -77,6 +77,10 @@ test('Describe returns a manifest the v0.1.11 gateway accepts', async () => {
   assert.equal(res.bindings[0].operation, 'SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_REQUEST');
   assert.equal(res.bindings[0].phase, 'SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS');
   assert.equal(res.bindings[0].max_payload_bytes, '262144');
+  // the fresh-install check reads the verified iss and aud from this line
+  const line = logs.findLast((e) => e.rpc === 'Describe');
+  assert.equal(line?.iss, ISSUER);
+  assert.equal(line?.aud, AUDIENCE);
 });
 
 test('Describe accepts supervisor callers and rejects bad tokens or protocol majors', async () => {

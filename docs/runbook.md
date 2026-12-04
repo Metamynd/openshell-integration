@@ -817,6 +817,23 @@ The pin moved from `v0.1.10` (`152c59d3`) to `v0.1.11` (`2b03ec2d`). Both middle
 
 To upgrade a host, rerun the installer with `OPENSHELL_VERSION=v0.1.11` (see [Host](#host)), restart the `openshell-gateway` user service, and recreate any sandboxes. Every milestone was last run live on `v0.1.10`; rerun them on `v0.1.11` before relying on that release.
 
+### Fresh-install checks
+
+```shell
+git clone https://github.com/Metamynd/openshell-integration.git fresh && bash fresh/tools/fresh-install-check.sh
+```
+
+Run from a clone that has never run the POC (no `state/`), with no `gateway.toml`. It needs no MetaMynd account. It checks the facts the steps above take for granted on a new install:
+
+| Check | What it does | Pass |
+| --- | --- | --- |
+| F0 | Looks at the checkout and the gateway | No `state/`, no `gateway.toml`, and JWT signing on by default (`public.pem` and `kid` in `~/.local/state/openshell/tls/jwt`) |
+| F1 | Fetches `/.well-known/openid-configuration` and `/.well-known/jwks.json` from the gateway (`openshell status`, Server line) | The published issuer is the one the adapter expects (`OPENSHELL_JWT_ISSUER`, default `openshell-gateway:openshell`), and the published key under the pinned `kid` is the pinned `public.pem` |
+| F2 | Runs `tools/m0-stub.sh`, which registers the stub under a `gateway.toml` with `version = 2` and verifies every call strictly | It passes, and the stub's log shows the gateway's tokens carrying that `iss` and the registration's `aud` |
+| F3 | Lints the shipped purchasing profile, then the same profile without `header_name` | The first lints clean; the second is refused for `header_name`. If it ever lints clean, the workaround is no longer needed |
+
+The issuer is `openshell-gateway:<gateway_id>`, and `gateway_id` defaults to `openshell` (v0.1.11 source, `GatewayJwtConfig`). A gateway configured with another id needs `OPENSHELL_JWT_ISSUER` set for the adapter, and F1 says so. In the v0.1.11 source, `profile lint` still requires `header_name` for `auth_style: bearer`; F3 confirms that on the installed CLI.
+
 ## Deploying to a systemd host
 
 A host that runs the adapter and the purchasing gateway as systemd services runs them from a plain copy of this repository. The Myrene rehearsal host is an example:

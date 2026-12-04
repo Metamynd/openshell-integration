@@ -76,7 +76,7 @@ export function createStubHandlers({ verifyToken, audience, maxPayloadBytes, log
         const gateway = call.request.gateway ?? {};
         const major = gateway.protocol_version?.major;
         log({ rpc: 'Describe', caller: claims?.caller_kind ?? 'unauthenticated', sandbox_id: claims?.sandbox_id,
-          peer: gateway.implementation_name, peer_version: gateway.implementation_version, protocol_major: major });
+          iss: claims?.iss, aud: claims?.aud, peer: gateway.implementation_name, peer_version: gateway.implementation_version, protocol_major: major });
         const refused = checkGatewayMetadata(gateway);
         if (refused) return callback(rpcError(grpc.status.FAILED_PRECONDITION, refused));
         callback(null, {
