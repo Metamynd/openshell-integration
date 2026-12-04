@@ -1,0 +1,14 @@
+# Endpointless provider profile for the token the purchasing gateway checks before any governance. The token binds
+# only through the sandbox policy's credential_binding: the sandbox sees a placeholder, and OpenShell substitutes the
+# real value after the middleware chain, so only a request the adapter approved ever carries it.
+id: metamynd-gw
+display_name: MetaMynd purchasing gateway
+description: Bearer token the purchasing gateway requires before any governance
+category: other
+credentials:
+  - name: api_token
+    description: Bearer token for the purchasing gateway
+    env_vars: [PURCHASING_TOKEN]
+    required: true
+    auth_style: bearer
+    header_name: authorization

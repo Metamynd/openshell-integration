@@ -5,14 +5,14 @@
     "url": "https://metamynd.ai"
   },
   "metadata": {
-    "description": "The MetaMynd and OpenShell (CNCF) proof-of-concept plugin."
+    "description": "MetaMynd authorization for OpenShell (CNCF) sandboxes."
   },
   "plugins": [
     {
       "name": "metamynd-openshell-poc",
       "source": "./",
-      "description": "Run the MetaMynd and OpenShell (CNCF) proof of concept on OpenShell v0.1.11 HTTP hooks: a sandboxed purchase authorized by MetaMynd before it executes. For evaluation, not production.",
-      "version": "0.2.1",
+      "description": "MetaMynd authorization for OpenShell (CNCF) sandboxes on the v0.1.11 HTTP hooks: add it to your own sandbox and API, or run the proof of concept. A sandboxed agent's API calls are checked against its MetaMynd mandate before they execute.",
+      "version": "0.3.0",
       "license": "MIT"
     }
   ]

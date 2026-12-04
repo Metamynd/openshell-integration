@@ -1,6 +1,8 @@
 // Purchasing gateway entry point. Env:
 //   GW_BIND (127.0.0.1)  GW_PORT (8443)  GW_TLS_CERT / GW_TLS_KEY (required)
 //   GW_UPSTREAM (http://127.0.0.1:18080)  GW_ROUTES (routes.json next to this package)
+//   GW_UPSTREAM_AUTHORIZATION_FILE (unset) a file holding the Authorization value the upstream API needs, e.g.
+//     "Bearer <key>"; sent on every forwarded request. Unset: the upstream gets no credential (the POC's mock needs none)
 //   MM_API (https://metamynd.ai/api/v1)  MM_POLICY_PUBLIC_KEY (required; pinned bundle key)
 //   SERVICE_DID (did:key of this gateway)  SERVICE_SIGNER_SOCKET (its agentsafe-signer daemon, role service)
 //   PURCHASING_API_TOKEN (required; the bearer OpenShell substitutes from the provider)
@@ -48,7 +50,9 @@ const guard = createMcpGuard({
   // rule change), so a contained agent is refused here within about a second rather than after up to the TTL.
   ...(bundleTtlMs > 0 ? { bundleCache: { maxAgeMs: bundleTtlMs } } : {}),
 });
-const forward = createForward(env.GW_UPSTREAM ?? 'http://127.0.0.1:18080');
+const upstreamAuthorization = env.GW_UPSTREAM_AUTHORIZATION_FILE ? readFileSync(env.GW_UPSTREAM_AUTHORIZATION_FILE, 'utf8').trim() : undefined;
+if (env.GW_UPSTREAM_AUTHORIZATION_FILE && !upstreamAuthorization) throw new Error('GW_UPSTREAM_AUTHORIZATION_FILE is empty');
+const forward = createForward(env.GW_UPSTREAM ?? 'http://127.0.0.1:18080', { authorization: upstreamAuthorization });
 // GW_MODE=verify-only (adversarial matrix run B only): no MetaMynd checks at all, just the bearer
 // check and forwarding, so the ledger shows exactly what OpenShell + the adapter let through.
 const verifyOnly = env.GW_MODE === 'verify-only';

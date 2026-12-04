@@ -1,7 +1,7 @@
 {
   "name": "metamynd-openshell-poc",
-  "version": "0.2.1",
-  "description": "Run the MetaMynd and OpenShell (CNCF) proof of concept on OpenShell v0.1.11 HTTP hooks: a sandboxed purchase authorized by MetaMynd before it executes. For evaluation, not production.",
+  "version": "0.3.0",
+  "description": "MetaMynd authorization for OpenShell (CNCF) sandboxes on the v0.1.11 HTTP hooks: add it to your own sandbox and API, or run the proof of concept. A sandboxed agent's API calls are checked against its MetaMynd mandate before they execute.",
   "author": {
     "name": "MetaMynd",
     "url": "https://metamynd.ai"
@@ -9,21 +9,38 @@
   "homepage": "https://github.com/Metamynd/openshell-integration#readme",
   "repository": "https://github.com/Metamynd/openshell-integration",
   "license": "MIT",
-  "keywords": ["openshell", "ai-agents", "governance", "authorization", "sandbox", "proof-of-concept"],
+  "keywords": [
+    "openshell",
+    "ai-agents",
+    "agent-authorization",
+    "governance",
+    "supervisor-middleware",
+    "delegated-authority",
+    "policy-enforcement",
+    "sandbox"
+  ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "MetaMynd OpenShell Integration (POC)",
-    "shortDescription": "Run the MetaMynd and OpenShell proof of concept",
-    "longDescription": "Walks through reproducing a proof of concept in which a purchase from an OpenShell (CNCF) sandbox is authorized by MetaMynd before it executes. Requires OpenShell v0.1.11. Testnet agents and a mock purchasing API only.",
+    "displayName": "MetaMynd for OpenShell",
+    "shortDescription": "Add MetaMynd authorization to an OpenShell sandbox",
+    "longDescription": "Two skills. integrate-metamynd-openshell wires MetaMynd into your own OpenShell (CNCF) sandbox: enrol the agent, put your API behind MetaMynd's gateway, register the adapter as the last fail-closed middleware, bind the sandbox and prove allow, deny and no bypass. run-openshell-poc reproduces the proof of concept with testnet agents and a mock purchasing API. Requires OpenShell v0.1.11.",
     "developerName": "MetaMynd",
     "category": "Security",
-    "capabilities": ["Read", "Write"],
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
     "websiteURL": "https://metamynd.ai",
     "privacyPolicyURL": "https://metamynd.ai/en/legal/privacy-policy",
     "termsOfServiceURL": "https://metamynd.ai/en/legal/terms-of-service",
     "composerIcon": "./assets/logo.png",
     "logo": "./assets/logo.png",
-    "screenshots": ["./assets/adapter-tests.png"],
-    "defaultPrompt": ["Check this host and run the OpenShell proof of concept"]
+    "screenshots": [
+      "./assets/adapter-tests.png"
+    ],
+    "defaultPrompt": [
+      "Add MetaMynd authorization to my OpenShell sandbox",
+      "Check this host and run the OpenShell proof of concept"
+    ]
   }
 }

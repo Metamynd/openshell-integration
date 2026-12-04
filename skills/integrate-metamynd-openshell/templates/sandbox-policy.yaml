@@ -1,0 +1,35 @@
+# Governed sandbox policy: the agent may reach the purchasing gateway only on the governed path(s), and the MetaMynd
+# adapter is the last middleware stage, failing closed. Add the agent's other (ungoverned) destinations as separate
+# network_policies entries, never on host.openshell.internal. Check with: bash tools/policy-lint.sh --file <this file>
+version: 1
+
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /app, /etc, /var/log]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+
+network_policies:
+  governed:
+    name: metamynd-governed-api
+    endpoints:
+      - host: host.openshell.internal
+        port: 8443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: { method: POST, path: /purchase-requests }
+        credential_binding: { provider: metamynd-gw }
+    # Only the programs the agent uses to call the API
+    binaries:
+      - { path: /usr/bin/curl }
+
+network_middlewares:
+  metamynd:
+    middleware: metamynd
+    order: 1000
+    on_error: fail_closed
+    config: { routes: purchasing-v1 }
+    endpoints:
+      include: ["host.openshell.internal"]

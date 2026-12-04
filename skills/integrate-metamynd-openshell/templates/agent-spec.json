@@ -1,0 +1,9 @@
+{
+  "name": "Procurement agent (testnet)",
+  "scope": "office_supplies.purchase",
+  "currency": "MYR",
+  "perTxnMax": 500,
+  "maxAmount": 5000,
+  "merchants": ["OfficeMart"],
+  "network": "testnet"
+}

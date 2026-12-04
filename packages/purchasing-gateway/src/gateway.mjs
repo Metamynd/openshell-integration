@@ -23,8 +23,10 @@ function safeEqual(a, b) {
 /**
  * Forwarder for createHttpGateway: sends only what the purchasing API needs.
  * @param {string} upstream base URL, e.g. http://127.0.0.1:18080
+ * @param {{ authorization?: string }} [opts] an Authorization value for an upstream that needs its own credential
+ *   (never the bearer OpenShell substituted: that one only proves the request came through the sandbox's provider)
  */
-export function createForward(upstream) {
+export function createForward(upstream, { authorization } = {}) {
   const base = upstream.replace(/\/$/, '');
   /** @param {{ method: string, path: string, headers: Record<string, any>, rawBody?: Uint8Array }} req */
   return async function forward(req) {
@@ -34,6 +36,7 @@ export function createForward(upstream) {
       const v = req.headers?.[name];
       if (typeof v === 'string') headers[name] = v;
     }
+    if (authorization) headers.authorization = authorization;
     /** @type {RequestInit} */
     const init = { method: req.method, headers };
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.rawBody?.length) init.body = new Uint8Array(req.rawBody);

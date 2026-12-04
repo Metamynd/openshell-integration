@@ -36,7 +36,7 @@ jobs:
       - name: Shell scripts parse
         run: for f in tools/*.sh; do bash -n "$f"; done
       - name: Adapter policies pass the bypass lint
-        run: for f in deploy/openshell/m2-policy.yaml deploy/openshell/m3-policy.yaml; do bash tools/policy-lint.sh --file "$f"; done
+        run: for f in deploy/openshell/m2-policy.yaml deploy/openshell/m3-policy.yaml skills/integrate-metamynd-openshell/templates/sandbox-policy.yaml; do bash tools/policy-lint.sh --file "$f"; done
       - name: The bypass lint refuses fail_open and uninspectable endpoints
         run: |
           for bad in 's/on_error: fail_closed/on_error: fail_open/' 's/^\(\s*\)port: 8443/&\n\1tls: skip/'; do

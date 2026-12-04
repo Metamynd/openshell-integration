@@ -4,6 +4,10 @@
 #   the mock purchasing API on 127.0.0.1:18080 (ledger: state/purchasing-ledger.sqlite),
 #   the purchasing gateway on https://127.0.0.1:8443 (TLS: state/certs/server.pem).
 # Usage: bash tools/poc-stack.sh up|down|status
+# Your own API instead of the mock (skills/integrate-metamynd-openshell):
+#   STACK_UPSTREAM=<base URL>  the gateway forwards there and the mock is not started; any verified agents will do
+#   GW_ROUTES=<file>           the gateway's route file for that API (default: the mock's)
+#   GW_UPSTREAM_AUTHORIZATION_FILE=<file>  the Authorization value your API needs, if any (kept out of every sandbox)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . tools/lib/poc-env.sh
@@ -32,9 +36,14 @@ up() {
   ensure_deps
   bash tools/gen-middleware-certs.sh >/dev/null || return 1
   local svc policy_key
-  enrolment_field 'e.agents.A?.keyVerified && e.agents.B?.keyVerified' >/dev/null && svc=$(enrolment_field 'e.serviceDid') \
+  local need='e.agents.A?.keyVerified && e.agents.B?.keyVerified' what='agents A and B must be onboarded and verified; re-run tools/m1-enrol.sh'
+  if [[ -n "${STACK_UPSTREAM:-}" ]]; then
+    need='Object.values(e.agents).some((a) => a.keyVerified && !a.disposable)'
+    what='enrol at least one agent (tools/enrol-agent.sh) and the gateway (tools/enrol-gateway.sh)'
+  fi
+  enrolment_field "$need" >/dev/null && svc=$(enrolment_field 'e.serviceDid') \
     && policy_key=$(enrolment_field 'e.policyPublicKey') \
-    || { echo "FAIL  state/enrolment.json is incomplete (agents A and B must be onboarded and verified); re-run tools/m1-enrol.sh"; return 1; }
+    || { echo "FAIL  state/enrolment.json is incomplete ($what)"; return 1; }
   # The agents the stack acts for, as "<key> <signer> <did>" lines: A and B, plus the disposable agents C and D only when
   # tools/m4-authority.sh asks for them (POC_INCLUDE_DISPOSABLE=1). Leftovers of an interrupted authority run are
   # skipped otherwise: they may be revoked, and a revoked agent's policy bundle would fail the owner lookup below.
@@ -72,11 +81,16 @@ up() {
   start_signer gw service "$svc" || return 1
   echo "ok    signers up (agents $(awk '{print $1}' <<<"$agents" | tr '\n' ' ')and the gateway service key)"
 
-  MOCK_LEDGER_TOKEN=$(private_token state/ledger-token) MOCK_DB=state/purchasing-ledger.sqlite \
-    start_proc mock '"event":"listening"' node packages/mock-purchasing/src/main.mjs || return 1
-  echo "ok    mock purchasing API on 127.0.0.1:18080"
+  local upstream=${STACK_UPSTREAM:-http://127.0.0.1:18080}
+  if [[ -z "${STACK_UPSTREAM:-}" ]]; then
+    MOCK_LEDGER_TOKEN=$(private_token state/ledger-token) MOCK_DB=state/purchasing-ledger.sqlite \
+      start_proc mock '"event":"listening"' node packages/mock-purchasing/src/main.mjs || return 1
+    echo "ok    mock purchasing API on 127.0.0.1:18080"
+  else
+    echo "ok    your API at $upstream (no mock started)"
+  fi
 
-  GW_TLS_CERT=state/certs/server.pem GW_TLS_KEY=state/certs/server.key GW_UPSTREAM=http://127.0.0.1:18080 \
+  GW_TLS_CERT=state/certs/server.pem GW_TLS_KEY=state/certs/server.key GW_UPSTREAM="$upstream" \
     SERVICE_DID="$svc" SERVICE_SIGNER_SOCKET=state/signers/gw/signer.sock MM_POLICY_PUBLIC_KEY="$policy_key" \
     PURCHASING_API_TOKEN=$(private_token state/purchasing-api-token) \
     GW_ALLOWED_AGENTS="$(paste -sd, <<<"$dids")" GW_OWNER_PRINCIPAL="$owner" \

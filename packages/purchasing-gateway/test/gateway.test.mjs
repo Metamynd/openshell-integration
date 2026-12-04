@@ -126,3 +126,21 @@ test('logs each decision without secrets', () => {
   assert.doesNotMatch(text, new RegExp(TOKEN));
   assert.ok(logs.some((e) => e.status === 201 && e.decision === 'allow'));
 });
+
+test('createForward sends only the upstream credential it was given, never the inbound one', async () => {
+  const { createServer } = await import('node:http');
+  /** @type {Record<string, string | string[] | undefined>[]} */
+  const seen = [];
+  const echo = createServer((req, res) => { seen.push(req.headers); res.writeHead(201, { 'content-type': 'application/json' }); res.end('{}'); });
+  const echoBase = /** @type {string} */ (await listen(echo));
+  try {
+    const req = { method: 'POST', path: '/x', headers: { authorization: 'Bearer sandbox-provider-token', 'content-type': 'application/json', 'idempotency-key': 'k1' }, rawBody: Buffer.from('{}') };
+    await createForward(echoBase)(req);
+    await createForward(echoBase, { authorization: 'Bearer upstream-key' })(req);
+    assert.equal(seen[0].authorization, undefined);
+    assert.equal(seen[1].authorization, 'Bearer upstream-key');
+    assert.equal(seen[1]['idempotency-key'], 'k1');
+  } finally {
+    await new Promise((r) => echo.close(() => r(undefined)));
+  }
+});

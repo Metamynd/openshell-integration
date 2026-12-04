@@ -6,12 +6,18 @@
 //                                                         acceptance (its signer must be running, service role)
 //   node packages/poc-cli/bin/enrol.mjs enrol-disposable <C|D> <run label>
 //                                                         onboard a fresh disposable agent for tools/m4-authority.sh
+//   node packages/poc-cli/bin/enrol.mjs agent <key> <spec.json>
+//                                                         onboard one of your own agents from a spec file (signer agent<key>;
+//                                                         tools/enrol-agent.sh runs it; see skills/integrate-metamynd-openshell)
+//   node packages/poc-cli/bin/enrol.mjs gateway <merchant[,merchant...]>
+//                                                         register the gateway's service identity as the counterparty for those
+//                                                         merchants (tools/enrol-gateway.sh runs it)
 // Env: MM_USERNAME, MM_PASSWORD, MM_API (optional). Run from the repo root; state goes to state/.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { buildDidKey } from '@metamynd/agentsafe-mcp-guard/did';
 import { createApi } from '../src/api.mjs';
 import { daemonRequest } from '../src/daemon.mjs';
-import { AGENTS, DISPOSABLE_AGENTS, STATE, agentConfigPath, loadState, signerDir, writePrivateJson } from '../src/enrolment.mjs';
+import { AGENTS, DISPOSABLE_AGENTS, STATE, agentConfigPath, checkAgentKey, checkMerchants, loadState, parseAgentSpec, signerDir, writePrivateJson } from '../src/enrolment.mjs';
 
 const SPKI_ED25519_PREFIX = '302a300506032b6570032100';
 
@@ -49,6 +55,25 @@ async function enrol() {
 
   for (const agent of AGENTS) await onboard(api, state, agent);
 
+  await registerGateway(api, state, ['OfficeMart', 'PaperCo'], 'openshell-poc-purchasing-gateway');
+
+  if (!state.policyPublicKey) {
+    const { json } = await api.call('GET', '/magp/policy/pubkey');
+    state.policyPublicKey = json.data.publicKey;
+  }
+  writePrivateJson(STATE, state);
+  console.log(`ok    enrolment written to ${STATE}`);
+}
+
+/**
+ * Register the purchasing gateway's service identity as the counterparty that may claim authorizations for these
+ * merchants. Idempotent. Its signer must be running as that DID, service role.
+ * @param {{ call: (method: string, path: string, body?: unknown, opts?: any) => Promise<any> }} api
+ * @param {ReturnType<typeof loadState>} state
+ * @param {string[]} merchants
+ * @param {string} label
+ */
+async function registerGateway(api, state, merchants, label) {
   state.serviceDid = gatewayDid();
   writeFileSync(`${signerDir('gw')}/did.txt`, `${state.serviceDid}\n`);
 
@@ -57,6 +82,9 @@ async function enrol() {
   if (existing) {
     state.counterpartyId = existing.counterpartyId;
     console.log(`ok    purchasing gateway already registered as counterparty ${state.serviceDid}`);
+    const have = new Set(existing.merchants ?? []);
+    const missing = merchants.filter((m) => !have.has(m));
+    if (Array.isArray(existing.merchants) && missing.length) console.log(`warn  its registration does not cover ${missing.join(', ')}; change it in the MetaMynd dashboard (Counterparties)`);
   } else {
     // The issuer registers a counterparty only with the service's own signed acceptance (MAGP §8.7.6): ask for the
     // challenge, have the gateway's signer daemon accept it (it checks the message names its own DID), register with it.
@@ -75,19 +103,12 @@ async function enrol() {
     }
     if (accepted.serviceDid !== state.serviceDid) throw new Error(`gateway signer identity ${accepted.serviceDid} is not ${state.serviceDid}`);
     const { json } = await api.call('POST', '/policy/counterparties', {
-      did: state.serviceDid, label: 'openshell-poc-purchasing-gateway', merchants: ['OfficeMart', 'PaperCo'],
+      did: state.serviceDid, label, merchants,
       proof: { challengeToken, signature: accepted.signature }, confirmEnforcementChange: true,
     });
     state.counterpartyId = json.data.counterpartyId;
     console.log(`ok    purchasing gateway accepted and registered as counterparty ${state.serviceDid} (tenant is now registered-counterparty only)`);
   }
-
-  if (!state.policyPublicKey) {
-    const { json } = await api.call('GET', '/magp/policy/pubkey');
-    state.policyPublicKey = json.data.publicKey;
-  }
-  writePrivateJson(STATE, state);
-  console.log(`ok    enrolment written to ${STATE}`);
 }
 
 /**
@@ -152,6 +173,46 @@ async function enrolDisposable(key, runLabel) {
   await onboard({ ...api, call: authed }, state, { ...def, body: { ...def.body, name: `${def.body.name} ${runLabel}` } }, { disposable: true });
 }
 
+/**
+ * Onboard one of your own agents from a spec file (skills/integrate-metamynd-openshell). Its signer is agent<key>.
+ * @param {string} key
+ * @param {string} specPath
+ */
+async function enrolOwnAgent(key, specPath) {
+  checkAgentKey(key);
+  const body = parseAgentSpec(JSON.parse(readFileSync(specPath, 'utf8')));
+  const { MM_USERNAME, MM_PASSWORD } = process.env;
+  if (!MM_USERNAME || !MM_PASSWORD) throw new Error('MM_USERNAME and MM_PASSWORD are required (see .env.poc)');
+  const api = createApi();
+  const { authed } = await api.ownerSession(MM_USERNAME, MM_PASSWORD);
+  const state = loadState();
+  state.apiBase = api.base;
+  await onboard({ ...api, call: authed }, state, { key, signer: `agent${key}`, body });
+  if (!state.policyPublicKey) {
+    const { json } = await authed('GET', '/magp/policy/pubkey');
+    state.policyPublicKey = json.data.publicKey;
+  }
+  writePrivateJson(STATE, state);
+}
+
+/** @param {string} list comma-separated merchants */
+async function enrolGateway(list) {
+  const merchants = checkMerchants(list.split(',').map((m) => m.trim()).filter(Boolean), 'gateway merchants');
+  const { MM_USERNAME, MM_PASSWORD } = process.env;
+  if (!MM_USERNAME || !MM_PASSWORD) throw new Error('MM_USERNAME and MM_PASSWORD are required (see .env.poc)');
+  const api = createApi();
+  const { authed } = await api.ownerSession(MM_USERNAME, MM_PASSWORD);
+  const state = loadState();
+  state.apiBase = api.base;
+  await registerGateway({ ...api, call: authed }, state, merchants, 'openshell-integration-gateway');
+  if (!state.policyPublicKey) {
+    const { json } = await authed('GET', '/magp/policy/pubkey');
+    state.policyPublicKey = json.data.publicKey;
+  }
+  writePrivateJson(STATE, state);
+  console.log(`ok    enrolment written to ${STATE}`);
+}
+
 /** @param {ReturnType<typeof createApi>} api @param {string} signer @param {string} identityId @param {string} challenge */
 async function verify(api, signer, identityId, challenge) {
   const { signature } = await daemonRequest(`${signerDir(signer)}/signer.sock`, 'sign-key-control-challenge', { challenge });
@@ -164,7 +225,9 @@ try {
   else if (cmd === 'gateway-did') console.log(gatewayDid());
   else if (cmd === 'enrol') await enrol();
   else if (cmd === 'enrol-disposable' && arg && arg2) await enrolDisposable(arg, arg2);
-  else throw new Error('usage: enrol.mjs keygen <signer> | gateway-did | enrol | enrol-disposable <C|D> <run label>');
+  else if (cmd === 'agent' && arg && arg2) await enrolOwnAgent(arg, arg2);
+  else if (cmd === 'gateway' && arg) await enrolGateway(arg);
+  else throw new Error('usage: enrol.mjs keygen <signer> | gateway-did | enrol | enrol-disposable <C|D> <run label> | agent <key> <spec.json> | gateway <merchant,...>');
 } catch (err) {
   console.error(`FAIL  ${/** @type {Error} */ (err).message}`);
   process.exit(1);

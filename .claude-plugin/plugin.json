@@ -1,7 +1,7 @@
 {
   "name": "metamynd-openshell-poc",
-  "version": "0.2.1",
-  "description": "Run the MetaMynd and OpenShell (CNCF) proof of concept on OpenShell v0.1.11 HTTP hooks: a sandboxed purchase authorized by MetaMynd before it executes. For evaluation, not production.",
+  "version": "0.3.0",
+  "description": "MetaMynd authorization for OpenShell (CNCF) sandboxes on the v0.1.11 HTTP hooks: add it to your own sandbox and API, or run the proof of concept. A sandboxed agent's API calls are checked against its MetaMynd mandate before they execute.",
   "author": {
     "name": "MetaMynd",
     "url": "https://metamynd.ai"
@@ -9,5 +9,14 @@
   "homepage": "https://github.com/Metamynd/openshell-integration#readme",
   "repository": "https://github.com/Metamynd/openshell-integration",
   "license": "MIT",
-  "keywords": ["openshell", "ai-agents", "governance", "authorization", "sandbox", "proof-of-concept"]
+  "keywords": [
+    "openshell",
+    "ai-agents",
+    "agent-authorization",
+    "governance",
+    "supervisor-middleware",
+    "delegated-authority",
+    "policy-enforcement",
+    "sandbox"
+  ]
 }

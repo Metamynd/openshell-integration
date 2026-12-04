@@ -48,13 +48,25 @@ Then follow [`docs/runbook.md`](docs/runbook.md). It needs a MetaMynd tenant (`.
 
 | Plugin | OpenShell | Middleware API | Supervisor trust for the POC CA |
 | --- | --- | --- | --- |
+| `0.3.0` (unreleased) | `v0.1.11` (`2b03ec2d`) | as `0.2.1`; adds the `integrate-metamynd-openshell` skill | as `0.2.1` |
 | `0.2.1` | `v0.1.11` (`2b03ec2d`) | `HttpHooks`, protos unchanged from `v0.1.10` | `[openshell.supervisor.network] additional_ca_bundle` |
 | `0.2.0` | `v0.1.10` (`152c59d3`) | `HttpHooks` (`openshell.supervisor-middleware.http-hooks`) | `[openshell.supervisor.network] additional_ca_bundle` |
 | `0.1.0` | `v0.1.2` (`6648bd0c`) | legacy `EvaluateHttpRequest` + `HttpResponsePreReturn` | derived image `local/openshell-supervisor:0.1.2-pca` |
 
+## Add MetaMynd to your own OpenShell sandbox
+
+The [`integrate-metamynd-openshell`](skills/integrate-metamynd-openshell/SKILL.md) skill walks your coding agent through governing a real API from your own sandbox:
+1. Enrol the agent with its mandate (`tools/enrol-agent.sh`).
+2. Put the API behind MetaMynd's gateway (`tools/enrol-gateway.sh`, `STACK_UPSTREAM=… tools/poc-stack.sh up`).
+3. Register the adapter as the last fail-closed middleware.
+4. Bind the sandbox to the agent.
+5. Prove allow, deny and no bypass.
+
+It asks before touching `gateway.toml` or restarting the OpenShell gateway, and never handles your secrets. The governed request must be JSON over HTTPS with top-level `amount`, `currency` and `merchant` fields.
+
 ## Install as an AI coding plugin
 
-A small plugin walks your coding agent through the runbook on a suitable host. It is for evaluating the POC, and it installs instructions only: no MCP server, hooks or background process.
+The plugin has two skills: `integrate-metamynd-openshell` (above) and `run-openshell-poc`, which reproduces the proof of concept with testnet agents and a mock purchasing API. It installs instructions only: no MCP server, hooks or background process.
 
 Claude Code:
 
@@ -63,6 +75,6 @@ Claude Code:
 /plugin install metamynd-openshell-poc@metamynd-openshell
 ```
 
-Codex loads the same skill through `.codex-plugin/plugin.json`.
+Then ask: *"Add MetaMynd authorization to my OpenShell sandbox"*. Codex loads the same skills through `.codex-plugin/plugin.json`.
 
 OpenShell is a CNCF project, licensed under Apache-2.0 (copyright NVIDIA Corporation and affiliates). OpenShell, CNCF and NVIDIA are trademarks of their respective owners.
