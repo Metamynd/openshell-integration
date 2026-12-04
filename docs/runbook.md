@@ -834,6 +834,11 @@ Run from a clone that has never run the POC (no `state/`), with no `gateway.toml
 
 The issuer is `openshell-gateway:<gateway_id>`, and `gateway_id` defaults to `openshell` (v0.1.11 source, `GatewayJwtConfig`). A gateway configured with another id needs `OPENSHELL_JWT_ISSUER` set for the adapter, and F1 says so. In the v0.1.11 source, `profile lint` still requires `header_name` for `auth_style: bearer`; F3 confirms that on the installed CLI.
 
+**Result on OpenShell 0.1.11 (4 Dec 2026, Myrene host, fresh clone of `test/fresh-install-checks`):** every check passed.
+- F1: the gateway at `https://127.0.0.1:17670` publishes issuer `openshell-gateway:openshell` and one key, which is the pinned key under the pinned `kid`.
+- F2: the gateway's tokens carried that `iss` and the registration's `aud`.
+- F3: without `header_name`, the profile was refused with `field=credentials.header_name header_name is required for bearer auth`, so the workaround is still needed.
+
 ## Deploying to a systemd host
 
 A host that runs the adapter and the purchasing gateway as systemd services runs them from a plain copy of this repository. The Myrene rehearsal host is an example:

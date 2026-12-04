@@ -156,6 +156,16 @@ The rows added for the plan's remaining gaps (integration `d546f07`) all passed 
 
 An empty allow-list and an anchoring failure are covered by MetaMynd's own tests (runbook, M4b). Those tests also show the two layers read an empty allow-list in opposite ways: a mandate's `merchants: []` allows every merchant, and an SOP's empty list denies everything.
 
+### Fresh-install checks on OpenShell 0.1.11 (2026-12-04)
+
+`tools/fresh-install-check.sh` (runbook, "Fresh-install checks") ran from a brand-new clone with no POC state and no `gateway.toml`. Every check passed:
+- JWT signing was on by default.
+- The gateway publishes issuer `openshell-gateway:openshell` and a single key, which is exactly the key and `kid` the adapter pins.
+- The gateway's real tokens carried that `iss` and the registration's `aud` under a `version = 2` config.
+- A bearer profile without `header_name` is still refused, so that workaround stays.
+
+A gateway given a non-default `gateway_id` issues `openshell-gateway:<id>`; the adapter then needs `OPENSHELL_JWT_ISSUER`, and the check says so.
+
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:
