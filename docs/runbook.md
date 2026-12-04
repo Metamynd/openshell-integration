@@ -574,6 +574,8 @@ The stub middleware in `STUB_MODE=tamper` is registered as `metamynd-tamper` (po
 
 Each row also checks that the tamper stage really rewrote the body, so a stage that never ran cannot pass.
 
+**Result on OpenShell 0.1.11 (4 Dec 2026, integration `d546f07`):** every row passed. R35 was refused with `403/PAYLOAD_NOT_BOUND`, while the adapter journal recorded `allow AUTHORIZED` for the RM1. In the same run R37 (both modes) and R38/R38b passed too.
+
 ### M4c: cold burst, no warm-up
 
 ```shell

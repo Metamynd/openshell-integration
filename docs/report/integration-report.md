@@ -144,6 +144,18 @@ After the pin moved to `v0.1.11` (`2b03ec2d`, same middleware protos), the host 
 
 **Finding 1 below no longer reproduces on `v0.1.11`**, which fits upstream #5361. The sandbox logs also showed no `provider_env_changed:true` line. Either the reload no longer happens on first use, or it is no longer logged in that form. Draft 01 is kept as a record and will not be filed. The matrix keeps its R13a warm-up, which costs one RM1 purchase and keeps `v0.1.10` hosts reliable.
 
+### Gap rows on OpenShell 0.1.11 (2026-12-04)
+
+The rows added for the plan's remaining gaps (integration `d546f07`) all passed live, together with a full rerun of M1, M4 in both modes and M4b:
+- **A later middleware rewrites the body (M4d).** A hostile stage at order 2000 turned the approved RM1 into RM100.
+  - The policy lint rejected that setup in both modes (R35a).
+  - Enforcing, the purchasing gateway refused the rewritten body with `PAYLOAD_NOT_BOUND`, although the adapter's journal shows it had allowed the RM1. Nothing executed (R35).
+  - Verify-only, the RM100 executed (R36). The adapter cannot see a rewrite made after it; the lint and the gateway's payload binding are what close this.
+- **The audit journal cannot be written (R37).** The purchase was refused with `metamynd_internal_error`, the ledger was unchanged, and the adapter logged `journal_write_failed`, in both modes.
+- **The owner edits the SOP mid-run (R38, R38b).** After the owner lowered agent C's SOP cap from RM500 to RM20, C's next RM30 purchase was refused with `metamynd_sop_spend_cap`, with no recompile or approval step, although C's mandate still allowed RM50. After the cap was restored, RM30 executed once.
+
+An empty allow-list and an anchoring failure are covered by MetaMynd's own tests (runbook, M4b). Those tests also show the two layers read an empty allow-list in opposite ways: a mandate's `merchants: []` allows every merchant, and an SOP's empty list denies everything.
+
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:
