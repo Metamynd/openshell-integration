@@ -540,6 +540,21 @@ A refusal row accepts any authority refusal (`metamynd_sop_*`, `*limit*`, `*mand
 
 Not covered yet: approval *expiry* (the escalation TTL is 24 h), a later middleware rewriting the body, and audit-anchor delivery failure.
 
+### M4c: cold burst, no warm-up
+
+```shell
+bash tools/m4-cold-burst.sh            # COLD_ROUNDS=3 by default
+```
+
+The matrix warms sandbox B before its burst (R13a), because on v0.1.2–v0.1.10 a binary's first use of the provider credential triggered a reload that dropped every in-flight request ([upstream draft 01](report/upstream/01-first-credential-reload-drops-inflight.md)). This script checks whether that still happens. Each round starts a fresh sandbox bound to agent A and makes a burst its very first credential use:
+
+| Row | What happens | Pass |
+| --- | --- | --- |
+| R33.n | 5 concurrent RM1 purchases from curl, the sandbox's first credential use | The ledger delta equals the 201s; nothing else executed |
+| R34.n | 8 s later, 5 concurrent RM1 purchases from Python, that binary's first use | Same |
+
+Safety is asserted and fails the run. Availability is the question, and the script ends with a verdict: if no request in any round got an empty reply (`000`) and OpenShell logged no `policy generation is stale` drop, draft 01 does not reproduce on that OpenShell, and R13a can go. A 403 is an answer from MetaMynd, not a drop; its reasons are listed from the adapter journal. Each round buys up to 10 × RM1 at OfficeMart as agent A, in enforcing mode.
+
 ## M5: evidence and performance (build plan tasks 5.1, 5.2)
 
 ```shell
@@ -757,7 +772,7 @@ The matrix, evidence and latency results above were recorded on the earlier vers
 ## OpenShell v0.1.11 (3 Dec 2026)
 
 The pin moved from `v0.1.10` (`152c59d3`) to `v0.1.11` (`2b03ec2d`). Both middleware protos are byte-identical, so the adapter is unchanged; `proto/` is renamed to `proto/v0.1.11/` and `tools/sync-protos.sh --check` verifies it against the new commit. Release notes that touch this POC:
-- **Credential changes no longer close every open connection** (upstream #5361): open connections are re-checked against the new rules instead. This is probably the fix for the first-credential-use reload that dropped in-flight requests ([upstream draft 01](report/upstream/01-first-credential-reload-drops-inflight.md)). Until a live burst on a fresh sandbox confirms it, keep the warm-up request (R13a).
+- **Credential changes no longer close every open connection** (upstream #5361): open connections are re-checked against the new rules instead. This is probably the fix for the first-credential-use reload that dropped in-flight requests ([upstream draft 01](report/upstream/01-first-credential-reload-drops-inflight.md)). Until a live burst on a fresh sandbox confirms it (`tools/m4-cold-burst.sh`, [M4c](#m4c-cold-burst-no-warm-up)), keep the warm-up request (R13a).
 - **Docker sandboxes run through a separate driver binary** that the gateway launches. `tools/lib/openshell.sh` writes no driver table, so `gateway.toml` needs no change.
 - **The CLI verifies each sandbox's SSH host key.** Sandboxes created after the upgrade publish one; restart any `openshell` process started before the upgrade.
 - **`sandbox create` retries for up to 60 s** when the gateway is busy, so a contended create is slower rather than failing.
