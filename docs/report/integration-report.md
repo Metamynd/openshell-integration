@@ -25,9 +25,9 @@ MetaMynd's authorization runs as an OpenShell v0.1.2 **supervisor middleware**. 
   - The same controls held from a second client (Python) as from curl.
   - Nothing was forked; OpenShell `v0.1.2` and published MetaMynd packages were used as released.
 - **Product pass: met.** MetaMynd enforced what OpenShell alone cannot express: live mandates with merchant and spend rules, human-approval escalation, a behavioural spend-anomaly floor, per-agent identity, and anchored evidence. OpenShell enforced what MetaMynd alone cannot: kernel-level egress capture regardless of client (shell, raw TCP, IP, port), credential isolation, and bypass resistance. Both decisions appear in one joined trace.
-- **Collaboration pass: ready.** There is a public-safe repository with synthetic data, supported extension points only, measured latency, and seven upstream issue drafts ([upstream/](upstream/)), one of them a reproducible bug.
+- **Collaboration pass: ready.** There is a public-safe repository with synthetic data, supported extension points only, measured latency, and seven upstream issue drafts ([upstream/](upstream/)), one of them a bug that OpenShell `v0.1.11` has since fixed.
 
-**Recommendation:** proceed to a public reference example and an upstream conversation with the OpenShell maintainers, led by the reload bug and the correlation-ID request. Keep deployment claims scoped to what was measured: one host, one protected HTTPS API, and WSL2, which OpenShell lists as experimental.
+**Recommendation:** proceed to a public reference example and an upstream conversation with the OpenShell maintainers, led by the correlation-ID request (the reload bug is fixed in OpenShell `v0.1.11`). Keep deployment claims scoped to what was measured: one host, one protected HTTPS API, and WSL2, which OpenShell lists as experimental.
 
 ## What was built
 
@@ -135,6 +135,15 @@ After the pin moved to `v0.1.11` (`2b03ec2d`, same middleware protos), the host 
 
 **Every milestone and matrix row has now passed live on OpenShell `v0.1.11`.**
 
+### Cold burst on OpenShell 0.1.11 (2026-12-04)
+
+`tools/m4-cold-burst.sh` (runbook M4c, integration `6590222`) removes the warm-up. Three fresh sandboxes each sent a burst of 5 purchases as their first credential use from curl (R33), then 5 more as Python's first use (R34):
+- **30 of 30 requests executed**, each exactly once (ledger +30, equal to the 201s).
+- No empty replies, and no `policy generation is stale` drops in any sandbox log.
+- On `v0.1.2`, the same cold burst lost 6–10 of 10 requests in two of three runs, and Python's first request lost one in 2 of 4 runs.
+
+**Finding 1 below no longer reproduces on `v0.1.11`**, which fits upstream #5361. The sandbox logs also showed no `provider_env_changed:true` line. Either the reload no longer happens on first use, or it is no longer logged in that form. Draft 01 is kept as a record and will not be filed. The matrix keeps its R13a warm-up, which costs one RM1 purchase and keeps `v0.1.10` hosts reliable.
+
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:
@@ -176,6 +185,7 @@ The purchasing gateway then made three calls to metamynd.ai per purchase, one af
    - Availability of a sandbox's first burst dropped to 0–4/10, and recovered to 10/10 after a warm-up.
    - A second binary's first use of the credential triggers it again: Python's first purchase, after curl had already used the credential, got an empty reply in 2 of 4 runs. A warm-up must cover every binary.
    - [Draft bug report](upstream/01-first-credential-reload-drops-inflight.md).
+   - **Fixed in `v0.1.11`:** a cold burst from three fresh sandboxes lost nothing (30/30; see [Cold burst on OpenShell 0.1.11](#cold-burst-on-openshell-0111-2026-12-04)).
 2. **Middleware OCSF events carry no `request_id`**, so correlation needs the middleware's own journal and a time-window join. [Draft](upstream/02-request-id-in-middleware-ocsf.md).
 3. **The response hook does not fire when the upstream fails**, so a middleware cannot learn every outcome. Settlement was moved to the counterparty gateway. [Draft](upstream/03-completion-notification-hook.md).
 4. **Later middleware stages can modify a request after an earlier stage allowed it**, and the order is policy-controlled. The POC mitigates this by running last plus payload binding, and by linting policy. [Draft](upstream/04-pin-final-middleware-stage.md).
@@ -209,7 +219,7 @@ The purchasing gateway then made three calls to metamynd.ai per purchase, one af
 
 1. Complete the independent threat review against the matrix and the design's §6.2.
 2. With the OpenShell maintainers, starting in GitHub Discussions and subject to the project's vouch process:
-   - share the reload reproduction and the `request_id` request;
+   - share the `request_id` request (the reload bug needs no report: `v0.1.11` fixed it);
    - ask whether supervisor middleware is the intended long-term seam for external authorization, and about its path out of research preview.
 3. With the MetaMynd team: add policy-bundle caching with push invalidation to `agentsafe-mcp-guard`, export `keepAliveFetch` (the bundle cache cannot use it yet), look at the run-to-run latency tail and the burst-availability item, document the anomaly floor for integrators, and add an assurance tier for supervisor-custodied keys.
 4. Record the five-minute demo below with `tools/demo.sh`.

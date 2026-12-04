@@ -555,6 +555,8 @@ The matrix warms sandbox B before its burst (R13a), because on v0.1.2–v0.1.10 
 
 Safety is asserted and fails the run. Availability is the question, and the script ends with a verdict: if no request in any round got an empty reply (`000`) and OpenShell logged no `policy generation is stale` drop, draft 01 does not reproduce on that OpenShell, and R13a can go. A 403 is an answer from MetaMynd, not a drop; its reasons are listed from the adapter journal. Each round buys up to 10 × RM1 at OfficeMart as agent A, in enforcing mode.
 
+**Result on `v0.1.11` (4 Dec 2026, Myrene, integration `6590222`):** all 6 rows passed. Every burst was 5/5, so 30 of 30 cold requests executed, each exactly once. No sandbox logged a stale-generation drop or a `provider_env_changed:true` reload. The verdict was that draft 01 does not reproduce.
+
 ## M5: evidence and performance (build plan tasks 5.1, 5.2)
 
 ```shell
@@ -772,7 +774,7 @@ The matrix, evidence and latency results above were recorded on the earlier vers
 ## OpenShell v0.1.11 (3 Dec 2026)
 
 The pin moved from `v0.1.10` (`152c59d3`) to `v0.1.11` (`2b03ec2d`). Both middleware protos are byte-identical, so the adapter is unchanged; `proto/` is renamed to `proto/v0.1.11/` and `tools/sync-protos.sh --check` verifies it against the new commit. Release notes that touch this POC:
-- **Credential changes no longer close every open connection** (upstream #5361): open connections are re-checked against the new rules instead. This is probably the fix for the first-credential-use reload that dropped in-flight requests ([upstream draft 01](report/upstream/01-first-credential-reload-drops-inflight.md)). Until a live burst on a fresh sandbox confirms it (`tools/m4-cold-burst.sh`, [M4c](#m4c-cold-burst-no-warm-up)), keep the warm-up request (R13a).
+- **Credential changes no longer close every open connection** (upstream #5361): open connections are re-checked against the new rules instead. This is probably the fix for the first-credential-use reload that dropped in-flight requests ([upstream draft 01](report/upstream/01-first-credential-reload-drops-inflight.md)). **Confirmed on 4 Dec 2026** with `tools/m4-cold-burst.sh` ([M4c](#m4c-cold-burst-no-warm-up)): 30 of 30 cold requests executed, with no stale-generation drops. The matrix still sends the R13a warm-up so that it also runs reliably on `v0.1.10` hosts.
 - **Docker sandboxes run through a separate driver binary** that the gateway launches. `tools/lib/openshell.sh` writes no driver table, so `gateway.toml` needs no change.
 - **The CLI verifies each sandbox's SSH host key.** Sandboxes created after the upgrade publish one; restart any `openshell` process started before the upgrade.
 - **`sandbox create` retries for up to 60 s** when the gateway is busy, so a contended create is slower rather than failing.

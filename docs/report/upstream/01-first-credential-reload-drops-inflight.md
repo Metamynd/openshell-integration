@@ -2,7 +2,7 @@
 
 *Draft for NVIDIA/OpenShell. Not filed. Uses the bug-report template sections. Filing needs a vouched contributor.*
 
-> **Probably resolved in OpenShell v0.1.11** by ai-openshell/openshell#5361: policy reloads and credential changes no longer close every open connection, and open connections are re-checked against the new rules. Confirm with a burst from a fresh sandbox (no warm-up) before closing this draft: `tools/m4-cold-burst.sh` runs steps 3 and 6 below against fresh sandboxes and ends with a verdict.
+> **Resolved in OpenShell v0.1.11; do not file.** ai-openshell/openshell#5361 stopped policy reloads and credential changes from closing every open connection. On 4 Dec 2026 `tools/m4-cold-burst.sh` ran steps 3 and 6 below on v0.1.11 against three fresh sandboxes with no warm-up. All 30 requests (curl's and Python's first use) executed once, with no empty replies and no stale-generation drops. This draft stays as a record of the v0.1.2–v0.1.10 behaviour.
 
 ## User story
 As an operator running an authorization middleware with a 1–3 s decision time, I want requests that OpenShell has already admitted to finish or fail with an explicit status when the sandbox's provider environment reloads. They should not be silently cut off.
