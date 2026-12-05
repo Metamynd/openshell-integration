@@ -666,6 +666,12 @@ All six decisions joined across all four sources:
 
 This run (OpenShell v0.1.2) joined OCSF to the journal by sandbox plus a time window, because OCSF events then carried no `request_id`. OpenShell v0.1.11 adds it as `metadata.correlation_uid`, and the script now joins on it (see above).
 
+### Result: evidence joined by request ID, 5 Dec 2026 (OpenShell v0.1.11, Linux cloud host, integration `fcdcbe6`)
+
+- The supervisors wrote 30 and 15 `OCSF-JSON` events for the two sandboxes, collected with `docker logs` from the containers labelled with each sandbox's ID.
+- **All 6 decisions joined OCSF by request ID** (`--require-exact`), with each denial matched on `middleware_denied:metamynd:<code>` in its own events. They also joined the journal, MetaMynd (evidence record, trust-graph path, anchored proof) and the ledger, as before.
+- No decision needed the time-window fallback.
+
 ## Demo recording
 
 ```shell
