@@ -9,7 +9,7 @@ This reproduces a proof of concept: MetaMynd authorization behind OpenShell (CNC
 middleware, using the OpenShell HTTP hooks, shown with a mock purchasing API. Tell the user these things before starting:
 
 - It is a proof of concept, not a product, and not a claim of partnership with the OpenShell project, the CNCF or NVIDIA.
-- It has run on one host (WSL2 with Docker). The independent threat review is still open.
+- It has run on WSL2 (OpenShell v0.1.2) and on a Linux cloud host (OpenShell v0.1.10 and v0.1.11). The independent threat review is still open.
 - Agents stay on testnet and purchases go to a mock API, so no real value moves.
 
 `docs/runbook.md` is the source of truth. Read the section for each step before running it, and

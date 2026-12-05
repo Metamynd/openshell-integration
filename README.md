@@ -48,8 +48,8 @@ Then follow [`docs/runbook.md`](docs/runbook.md). It needs a MetaMynd tenant (`.
 
 | Plugin | OpenShell | Middleware API | Supervisor trust for the POC CA |
 | --- | --- | --- | --- |
-| `0.3.0` (unreleased) | `v0.1.11` (`2b03ec2d`) | as `0.2.1`; adds the `integrate-metamynd-openshell` skill | as `0.2.1` |
-| `0.2.1` | `v0.1.11` (`2b03ec2d`) | `HttpHooks`, protos unchanged from `v0.1.10` | `[openshell.supervisor.network] additional_ca_bundle` |
+| `0.3.0` | `v0.1.11` (`2b03ec2d`) | as `0.2.1`; adds the `integrate-metamynd-openshell` skill | as `0.2.1` |
+| `0.2.1` (not released separately) | `v0.1.11` (`2b03ec2d`) | `HttpHooks`, protos unchanged from `v0.1.10` | `[openshell.supervisor.network] additional_ca_bundle` |
 | `0.2.0` | `v0.1.10` (`152c59d3`) | `HttpHooks` (`openshell.supervisor-middleware.http-hooks`) | `[openshell.supervisor.network] additional_ca_bundle` |
 | `0.1.0` | `v0.1.2` (`6648bd0c`) | legacy `EvaluateHttpRequest` + `HttpResponsePreReturn` | derived image `local/openshell-supervisor:0.1.2-pca` |
 
