@@ -859,7 +859,7 @@ Follows [`skills/integrate-metamynd-openshell`](../skills/integrate-metamynd-ope
 
 **Result on OpenShell 0.1.11 (5 Dec 2026, Myrene host, fresh clone at `3806843`):** every row passed except S8.
 - S8: the skill's original command for the sandbox UUID printed `undefined`, because it guessed the JSON layout of `openshell sandbox get -o json`. The script then fell back to `sandbox_id` from `tools/lib/openshell.sh`, which every matrix run uses, so the binding and S9 still ran. The skill now uses that helper.
-- S9: RM1 at OfficeMart executed once and was journaled as `skilltest`. PaperCo was refused `metamynd_merchant_not_allowed`, and RM600 was refused `metamynd_sop_spend_cap` (the onboarding default SOP caps at the mandate's RM500). The gateway by IP and the API's own port gave `000`, a `DELETE` gave `403`, and nothing executed.
+- S9: RM1 at OfficeMart executed once and was journaled as `skilltest`. PaperCo was refused `metamynd_merchant_not_allowed`, and RM600 was refused `metamynd_sop_spend_cap`. The gateway by IP and the API's own port gave `000`, a `DELETE` gave `403`, and nothing executed.
 - The test agent was revoked at the end.
 
 ## Deploying to a systemd host
