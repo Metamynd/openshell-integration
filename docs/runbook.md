@@ -854,8 +854,13 @@ Follows [`skills/integrate-metamynd-openshell`](../skills/integrate-metamynd-ope
 | S5 | The adapter loads only the route set from `state/routes` |
 | S6 | The gateway restarts with the skill's `gateway.toml` block |
 | S7 | The provider profile and sandbox policy templates lint clean, as files and on the live sandbox |
-| S8 | The skill's one-liner reads the sandbox UUID, and the binding is made |
+| S8 | The skill's command reads the sandbox UUID, and the binding is made |
 | S9 | An allowed RM1 executes once and is journaled as the agent. Another merchant and RM600 over the cap are refused with nothing executed. The gateway by IP, the API's own port and a disallowed method all fail |
+
+**Result on OpenShell 0.1.11 (5 Dec 2026, Myrene host, fresh clone at `3806843`):** every row passed except S8.
+- S8: the skill's original command for the sandbox UUID printed `undefined`, because it guessed the JSON layout of `openshell sandbox get -o json`. The script then fell back to `sandbox_id` from `tools/lib/openshell.sh`, which every matrix run uses, so the binding and S9 still ran. The skill now uses that helper.
+- S9: RM1 at OfficeMart executed once and was journaled as `skilltest`. PaperCo was refused `metamynd_merchant_not_allowed`, and RM600 was refused `metamynd_sop_spend_cap` (the onboarding default SOP caps at the mandate's RM500). The gateway by IP and the API's own port gave `000`, a `DELETE` gave `403`, and nothing executed.
+- The test agent was revoked at the end.
 
 ## Deploying to a systemd host
 

@@ -184,7 +184,7 @@ If the file already exists, merge into it; never replace other entries. Then
 Identity comes from the sandbox OpenShell attests, never from the request. Bind by UUID:
 
 ```bash
-id=$(openshell sandbox get <sandbox-name> -o json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).sandbox?.metadata?.id ?? JSON.parse(s).metadata?.id))')
+id=$(bash -c '. tools/lib/openshell.sh && sandbox_id "$1"' _ <sandbox-name>)
 node packages/adapter/bin/bindings.mjs bind "$id" <sandbox-name> <key>
 ADAPTER_REGISTRY=state/bindings.json nohup node packages/adapter/bin/watcher.mjs >> state/logs/watcher.log 2>&1 &
 ```

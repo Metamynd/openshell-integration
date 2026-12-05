@@ -92,8 +92,8 @@ create_sandbox "$SB" state/skill-policy.yaml || die "S7 sandbox create"
 bash tools/policy-lint.sh "$SB" >/dev/null && ok "S7 the live sandbox's effective policy lints clean" || bad "S7 the live policy failed the lint"
 
 echo "== S8 bind (the skill's commands)"
-id=$(openshell sandbox get "$SB" -o json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).sandbox?.metadata?.id ?? JSON.parse(s).metadata?.id))')
-[[ "$id" =~ ^[0-9a-f-]{36}$ ]] && ok "S8 the skill's one-liner read the sandbox UUID" || { bad "S8 the skill's one-liner printed '$id'"; id=$(sandbox_id "$SB") || die "S8 no sandbox UUID"; }
+id=$(bash -c '. tools/lib/openshell.sh && sandbox_id "$1"' _ "$SB")
+[[ "$id" =~ ^[0-9a-f-]{36}$ ]] && ok "S8 the skill's command read the sandbox UUID" || die "S8 the skill's command printed '$id'"
 node packages/adapter/bin/bindings.mjs bind "$id" "$SB" "$KEY" >/dev/null || die "S8 bind"
 start_watcher
 ok "S8 sandbox bound to $KEY; watcher running"
