@@ -169,7 +169,7 @@ A gateway given a non-default `gateway_id` issues `openshell-gateway:<id>`; the 
 ### Evidence (M5)
 
 All six decisions in the evidence scenario joined across four sources:
-1. OpenShell OCSF, by sandbox and time window (OCSF carries no `request_id`);
+1. OpenShell OCSF, by sandbox and time window (OCSF then carried no `request_id`; on OpenShell v0.1.11 the join is by request ID, see Finding 2);
 2. the adapter journal;
 3. MetaMynd, with the evidence record, trust-graph evidence path and anchored Merkle inclusion proof;
 4. the purchasing ledger, keyed by `authorizationId`.
@@ -209,6 +209,7 @@ The purchasing gateway then made three calls to metamynd.ai per purchase, one af
    - [Draft bug report](upstream/01-first-credential-reload-drops-inflight.md).
    - **Fixed in `v0.1.11`:** a cold burst from three fresh sandboxes lost nothing (30/30; see [Cold burst on OpenShell 0.1.11](#cold-burst-on-openshell-0111-2026-12-04)).
 2. **Middleware OCSF events carry no `request_id`**, so correlation needs the middleware's own journal and a time-window join. [Draft](upstream/02-request-id-in-middleware-ocsf.md).
+   - **Fixed in `v0.1.11`** (upstream PR #5214): every OCSF event of an inspected request carries the middleware's `request_id` as `metadata.correlation_uid` in the full OCSF JSON (`ocsf_json_enabled`). `tools/m5-evidence.sh` now joins on it and fails if any decision joins only by time window. Not yet run live.
 3. **The response hook does not fire when the upstream fails**, so a middleware cannot learn every outcome. Settlement was moved to the counterparty gateway. [Draft](upstream/03-completion-notification-hook.md).
 4. **Later middleware stages can modify a request after an earlier stage allowed it**, and the order is policy-controlled. The POC mitigates this by running last plus payload binding, and by linting policy. [Draft](upstream/04-pin-final-middleware-stage.md).
 5. **There is no get-by-id or fleet-wide watch RPC**, so the watcher polls the sandbox list. [Draft](upstream/05-sandbox-lifecycle-watch.md).

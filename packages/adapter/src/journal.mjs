@@ -1,6 +1,6 @@
 // Append-only decision journal (design §4.6): one JSON line per decision, fsynced, in a
-// daily file. It is the bridge between OpenShell OCSF (which carries no request_id) and
-// MetaMynd's decision records. Only allow-listed fields are written: never header values,
+// daily file. It is the bridge between OpenShell OCSF and MetaMynd's decision records: since OpenShell v0.1.11
+// every OCSF event of an inspected request carries the same request_id as metadata.correlation_uid. Only allow-listed fields are written: never header values,
 // bodies, tokens or keys.
 import { closeSync, fsyncSync, mkdirSync, openSync, writeSync } from 'node:fs';
 import { join } from 'node:path';

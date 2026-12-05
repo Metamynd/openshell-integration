@@ -1,21 +1,31 @@
 // M5 task 5.1: join one purchase across all four evidence sources (design §7).
-//   OpenShell OCSF (sandbox log)  --(sandbox + time window: OCSF carries no request_id)-->
+//   OpenShell OCSF  --(exact: metadata.correlation_uid == request_id, from OCSF-JSON on OpenShell v0.1.11+;
+//                      fallback: sandbox + time window over the shorthand log)-->
 //   adapter journal (request_id, agent, authorizationId, MetaMynd eventId)  -->
 //   MetaMynd evidence (GET /evidence/:eventId -> decision digest, anchoring; trust-graph evidence path;
 //                      public Merkle inclusion proof)  -->
 //   purchasing ledger (Idempotency-Key = authorizationId)
-// Usage: node packages/poc-cli/bin/evidence.mjs --since <iso> --log <sandbox>=<file> [--log ...] [--out <path prefix>]
+// Usage: node packages/poc-cli/bin/evidence.mjs --since <iso> --log <sandbox>=<file> [--log ...]
+//          [--ocsf-json <sandbox>=<file> ...] [--require-exact] [--out <path prefix>]
+//   --ocsf-json: the supervisor's OCSF-JSON lines for that sandbox; its decisions are joined exactly.
+//   --require-exact: fail unless every decision joined by correlation_uid.
 // Env: MM_USERNAME, MM_PASSWORD, MM_API (optional), LEDGER_TOKEN. Writes <prefix>.{json,md}, by default docs/report/runs/m5-evidence.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createApi } from '../src/api.mjs';
+import { byCorrelationUid, exactJoin, parseOcsfJson, parseShorthand, windowJoin } from '../src/ocsf-join.mjs';
 
 const args = process.argv.slice(2);
 const since = args[args.indexOf('--since') + 1];
 if (!since) throw new Error('--since <iso timestamp> is required');
 /** @type {Map<string, string>} sandbox name -> log file */
 const logs = new Map();
-args.forEach((a, i) => { if (a === '--log') { const [n, f] = args[i + 1].split('='); logs.set(n, f); } });
+/** @type {Map<string, string>} sandbox name -> OCSF-JSON file */
+const jsonLogs = new Map();
+args.forEach((a, i) => {
+  if (a === '--log' || a === '--ocsf-json') { const [n, f] = args[i + 1].split('='); (a === '--log' ? logs : jsonLogs).set(n, f); }
+});
+const requireExact = args.includes('--require-exact');
 
 // ---- adapter journal
 const journal = readdirSync('state/journal').filter((f) => f.endsWith('.jsonl'))
@@ -24,22 +34,21 @@ const journal = readdirSync('state/journal').filter((f) => f.endsWith('.jsonl'))
 const responses = new Map(journal.filter((r) => r.kind === 'response').map((r) => [r.requestId, r.statusCode]));
 const requests = journal.filter((r) => r.kind === 'request' && r.action);
 
-// ---- OpenShell OCSF (shorthand log lines: "[<epoch>] [sandbox] [OCSF ] [ocsf] HTTP:POST ...")
-/** @type {Map<string, Array<{ t: number, line: string }>>} */
-const ocsf = new Map();
-for (const [name, file] of logs) {
-  const lines = readFileSync(file, 'utf8').split('\n').filter((l) => /\[ocsf\] HTTP:POST/.test(l));
-  ocsf.set(name, lines.map((line) => ({ t: Number(/^\[(\d+\.\d+)\]/.exec(line)?.[1] ?? 0), line })));
+// ---- OpenShell OCSF: OCSF-JSON per sandbox (exact join), else shorthand lines (window join)
+/** @type {Map<string, Map<string, any[]>>} sandbox name -> correlation_uid -> events */
+const exact = new Map();
+for (const [name, file] of jsonLogs) {
+  const index = byCorrelationUid(parseOcsfJson(readFileSync(file, 'utf8')));
+  if (index.size > 0) exact.set(name, index);
+  else console.log(`warn  no OCSF-JSON events with a correlation_uid in ${file}; ${name} falls back to the time window`);
 }
-/** @param {any} r the matching OCSF events for a journaled request, by sandbox and time window */
+/** @type {Map<string, Array<{ t: number, line: string }>>} */
+const shorthand = new Map();
+for (const [name, file] of logs) shorthand.set(name, parseShorthand(readFileSync(file, 'utf8')));
+/** @param {any} r a journaled request */
 function ocsfFor(r) {
-  const events = ocsf.get(r.sandboxName) ?? [];
-  const end = Date.parse(r.ts) / 1000;
-  const start = end - (r.latencyMs ?? 0) / 1000 - 2;
-  const window = events.filter((e) => e.t >= start && e.t <= end + 2);
-  const l7 = window.find((e) => /engine:l7/.test(e.line) && /ALLOWED/.test(e.line));
-  const mw = r.osReasonCode ? window.find((e) => e.line.includes(`middleware_denied:metamynd:${r.osReasonCode}`)) : undefined;
-  return { l7: Boolean(l7), middlewareDenial: r.osReasonCode ? Boolean(mw) : null, candidates: window.length };
+  const index = exact.get(r.sandboxName);
+  return index ? exactJoin(r, index) : windowJoin(r, shorthand.get(r.sandboxName) ?? []);
 }
 
 // ---- ledger
@@ -88,7 +97,7 @@ for (const r of requests) {
     decision: r.decision, reason: r.reasonCode ?? r.osReasonCode, authorizationId: r.authorizationId, eventId: r.eventId,
     upstreamStatus: status, ocsf: os, metamynd: mm, ledgerId: purchase?.id,
     joined: {
-      ocsf: os.l7 && (os.middlewareDenial ?? true),
+      ocsf: os.joined,
       metamynd: mm ? mm.event === 200 : null,
       ledger: r.decision === 'allow' ? (status === 201 ? Boolean(purchase) : !purchase) : !purchase,
     },
@@ -101,6 +110,7 @@ const summary = {
   allowed: count((x) => x.decision === 'allow'),
   denied: count((x) => x.decision !== 'allow'),
   ocsfJoined: count((x) => x.joined.ocsf),
+  ocsfExact: count((x) => x.joined.ocsf && x.ocsf.method === 'correlation_uid'),
   metamyndJoined: count((x) => x.joined.metamynd === true),
   metamyndWithEvent: count((x) => x.metamynd !== null),
   proofsAvailable: count((x) => x.metamynd?.proof === 200),
@@ -112,11 +122,15 @@ writeFileSync(`${out}.json`, `${JSON.stringify({ since, summary, rows }, null, 2
 const md = [
   '| time (UTC) | sandbox | decision | reason | upstream | OCSF | MetaMynd event / path / proof | ledger |',
   '| --- | --- | --- | --- | --- | --- | --- | --- |',
-  ...rows.map((x) => `| ${x.at.slice(11, 19)} | ${x.sandbox} | ${x.decision} | ${x.reason ?? ''} | ${x.upstreamStatus ?? '–'} | ${x.joined.ocsf ? 'joined' : `missing (${x.ocsf.candidates} candidates)`} | ${x.metamynd ? `${x.metamynd.event} / ${x.metamynd.evidencePath ?? '–'} / ${x.metamynd.proof}` : '–'} | ${x.ledgerId ?? (x.joined.ledger ? 'none (correct)' : 'MISSING')} |`),
+  ...rows.map((x) => `| ${x.at.slice(11, 19)} | ${x.sandbox} | ${x.decision} | ${x.reason ?? ''} | ${x.upstreamStatus ?? '–'} | ${x.joined.ocsf ? `joined (${x.ocsf.method === 'correlation_uid' ? 'request ID' : 'time window'})` : `missing (${x.ocsf.events} ${x.ocsf.method === 'correlation_uid' ? 'events with its request ID' : 'candidates'})`} | ${x.metamynd ? `${x.metamynd.event} / ${x.metamynd.evidencePath ?? '–'} / ${x.metamynd.proof}` : '–'} | ${x.ledgerId ?? (x.joined.ledger ? 'none (correct)' : 'MISSING')} |`),
 ];
 writeFileSync(`${out}.md`, `${md.join('\n')}\n`);
 console.log(md.join('\n'));
 console.log(JSON.stringify(summary));
-const ok = summary.ocsfJoined === rows.length && summary.ledgerConsistent === rows.length && summary.metamyndJoined === summary.metamyndWithEvent;
-console.log(ok ? 'ok    every decision joined across OCSF, the journal, MetaMynd and the ledger' : 'FAIL  some decisions did not join (see the table)');
+const exactOk = !requireExact || summary.ocsfExact === rows.length;
+const ok = summary.ocsfJoined === rows.length && summary.ledgerConsistent === rows.length
+  && summary.metamyndJoined === summary.metamyndWithEvent && exactOk;
+console.log(ok ? `ok    every decision joined across OCSF, the journal, MetaMynd and the ledger (${summary.ocsfExact} of ${rows.length} by request ID)`
+  : exactOk ? 'FAIL  some decisions did not join (see the table)'
+    : `FAIL  only ${summary.ocsfExact} of ${rows.length} decisions joined OCSF by request ID (--require-exact)`);
 process.exit(ok ? 0 : 1);

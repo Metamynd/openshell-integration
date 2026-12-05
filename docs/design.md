@@ -429,7 +429,7 @@ The join keys, in order:
 4. `evidence_event` (`decision_digest`) → Merkle proof (`GET /magp/evidence/:eventId/proof`).
 5. Ledger (`Idempotency-Key = authorizationId`).
 
-`tools/evidence` produces one row per purchase with every ID plus a `joined: full | partial(<missing>)` status. OCSF events carry no `request_id`, so step 1→2 is a time-window join. The report states this and counts ambiguous matches.
+`tools/evidence` produces one row per purchase with every ID plus a `joined: full | partial(<missing>)` status. On OpenShell v0.1.2 and v0.1.10, OCSF events carried no `request_id`, so step 1→2 was a time-window join, and the report stated this and counted ambiguous matches. Since v0.1.11 the full OCSF JSON carries it as `metadata.correlation_uid`, and step 1→2 is an exact join on `requestId`.
 
 ## 8. Deployment topology (local)
 

@@ -601,12 +601,12 @@ PERF_N=100 bash tools/m5-perf.sh
 ```
 
 **Evidence (`tools/m5-evidence.sh`).** The script makes a known set of decisions through OpenShell: two allowed A purchases, A over its cap, A needing approval, one allowed B purchase, and B at A's merchant. It waits 75 s for MetaMynd's evidence batch to anchor. `packages/poc-cli/bin/evidence.mjs` then joins every decision across four sources:
-1. **OpenShell OCSF:** the sandbox and a time window, since OCSF carries no `request_id`. A denial must also show `middleware_denied:metamynd:<code>`.
+1. **OpenShell OCSF, by request ID.** The script turns on `ocsf_json_enabled` for both sandboxes and copies each supervisor's `OCSF-JSON` lines (`docker logs`) before the sandboxes go. Since OpenShell v0.1.11 (upstream PR #5214), every OCSF event of an inspected request carries the middleware's `request_id` as `metadata.correlation_uid`, so each journaled decision joins its own events exactly. An allowed purchase needs an allowed HTTP Activity event; a denial needs an event naming `middleware_denied:metamynd:<code>`. The script fails unless every decision joins this way; `M5_ALLOW_WINDOW=1` accepts the old sandbox-plus-time-window join over the shorthand log, which is all OpenShell v0.1.10 offers.
 2. **The adapter journal:** `request_id`, agent, `authorizationId`, MetaMynd `eventId`.
 3. **MetaMynd:** `GET /evidence/:eventId` (decision digest, anchoring), then the trust-graph evidence path, then the public Merkle inclusion proof.
 4. **The ledger:** `Idempotency-Key = authorizationId`. An allowed purchase that returned 201 has exactly one row, and everything else has none.
 
-Output: `docs/report/runs/m5-evidence.{json,md}`.
+Output: `docs/report/runs/m5-evidence.{json,md}`; the OCSF column says how each decision joined (`request ID` or `time window`).
 
 **Performance (`tools/m5-perf.sh`).** `PERF_N` sequential RM1 purchases per path, measured end to end by the client:
 
@@ -664,7 +664,7 @@ All six decisions joined across all four sources:
 - **MetaMynd:** 6/6 each for the evidence record, the trust-graph evidence path, and the anchored Merkle inclusion proof.
 - **The ledger:** 6/6 consistent. The three allowed purchases each have exactly one row keyed by their `authorizationId`; the cap, escalation and wrong-merchant decisions have none.
 
-The join from OCSF to the journal uses the sandbox plus a time window, because OpenShell's OCSF events carry no `request_id`. That is an upstream request.
+This run (OpenShell v0.1.2) joined OCSF to the journal by sandbox plus a time window, because OCSF events then carried no `request_id`. OpenShell v0.1.11 adds it as `metadata.correlation_uid`, and the script now joins on it (see above).
 
 ## Demo recording
 

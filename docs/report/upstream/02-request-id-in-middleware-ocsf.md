@@ -2,6 +2,8 @@
 
 *Draft for NVIDIA/OpenShell. Not filed.*
 
+> **Resolved upstream in OpenShell v0.1.11** (PR #5214): every OCSF event of an inspected request carries the middleware's `request_id` as `metadata.correlation_uid`, in the full OCSF JSON (`ocsf_json_enabled`). The evidence join uses it since then. The draft below is kept as written against v0.1.2.
+
 **User story.** As an operator correlating OpenShell decisions with an external policy engine's decision records, I want the OCSF event for a middleware decision to carry the same `request_id` the middleware received.
 
 **Problem statement.** `RequestContext.request_id` links the request-phase and response-phase middleware calls, but no OCSF event includes it. The `HttpActivity` middleware lines carry method, URL, policy and reason. Joining OpenShell's audit trail to the middleware's records therefore falls back to sandbox plus a time window, which is ambiguous under concurrency.

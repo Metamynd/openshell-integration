@@ -80,6 +80,25 @@ ensure_images() {
 }
 
 # sandbox_id <name>: the gateway-generated UUID for a sandbox (the adapter binds by it, never by name)
+# enable_ocsf_json <sandbox>: have the sandbox's supervisor also write each OCSF event as an `OCSF-JSON {...}` line
+# on its stderr (OpenShell v0.1.11+). Every event of an inspected request then carries the middleware's request_id
+# as metadata.correlation_uid. The setting is picked up on the supervisor's next poll (10 s by default).
+enable_ocsf_json() {
+  openshell settings set "$1" --key ocsf_json_enabled --value true >/dev/null
+}
+
+# save_ocsf_json <sandbox> <file>: copy the OCSF-JSON lines from the sandbox's supervisor container (Docker driver)
+# before the sandbox is deleted. Writes nothing usable if JSON was not enabled or the driver is not Docker.
+save_ocsf_json() {
+  local id c
+  id=$(sandbox_id "$1") || { : > "$2"; return 1; }
+  : > "$2"
+  for c in $(docker ps -aq --filter "label=openshell.ai/sandbox-id=$id"); do
+    docker logs "$c" 2>&1 | grep ' OCSF-JSON ' >> "$2" || true
+  done
+  [[ -s "$2" ]]
+}
+
 sandbox_id() {
   openshell sandbox get "$1" -o json 2>/dev/null | node -e '
     let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
