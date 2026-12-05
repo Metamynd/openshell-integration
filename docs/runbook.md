@@ -862,6 +862,8 @@ Follows [`skills/integrate-metamynd-openshell`](../skills/integrate-metamynd-ope
 - S9: RM1 at OfficeMart executed once and was journaled as `skilltest`. PaperCo was refused `metamynd_merchant_not_allowed`, and RM600 was refused `metamynd_sop_spend_cap`. The gateway by IP and the API's own port gave `000`, a `DELETE` gave `403`, and nothing executed.
 - The test agent was revoked at the end.
 
+**Rerun with the fix (5 Dec 2026, fresh clone of `main` at `045250c`):** every row passed, S8 included: the skill's command read the sandbox UUID. The test agent was revoked at the end.
+
 ## Deploying to a systemd host
 
 A host that runs the adapter and the purchasing gateway as systemd services runs them from a plain copy of this repository. The Myrene rehearsal host is an example:
